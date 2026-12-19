@@ -1,17 +1,21 @@
 {
   "expo": {
-    "name": "mobile",
-    "slug": "mobile",
-    "version": "1.0.0",
-    "orientation": "portrait",
+    "name": "KIDLOG",
+    "slug": "kidlog",
+    "scheme": "kidlog",
+    "version": "0.1.0",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "backgroundColor": "#F7F6F1",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "app.kidlog.mobile"
     },
     "android": {
+      "package": "app.kidlog.mobile",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#F7F6F1",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -19,7 +23,21 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-image",
+      "expo-font",
+      ["expo-splash-screen", { "backgroundColor": "#F7F6F1", "image": "./assets/splash-icon.png", "imageWidth": 160 }],
+      "expo-localization",
+      ["expo-notifications", { "color": "#A9BDAA" }],
+      ["expo-screen-orientation", { "initialOrientation": "DEFAULT" }]
+    ],
+    "experiments": {
+      "typedRoutes": true
     }
   }
 }
