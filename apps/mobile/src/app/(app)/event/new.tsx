@@ -9,7 +9,7 @@ import { useEffect } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { DateTimeField } from '@/components/DateTimeField';
 import { FormSheet } from '@/components/FormSheet';
-import { Avatar, Card, Chip, FieldLabel, FormError, LoadingState, Row, Stack, SwitchRow, Text, TextField } from '@/components/ui';
+import { Avatar, Button, Card, Chip, FieldLabel, FormError, LoadingState, Row, Stack, SwitchRow, Text, TextField } from '@/components/ui';
 import {
   createEvent,
   fetchEvent,
@@ -17,10 +17,12 @@ import {
   saveOccurrenceOverride,
   updateEvent,
   type SaveEventInput,
+  deleteEvent,
 } from '@/features/calendar/api';
 import { useCategories, usePeople } from '@/features/calendar/hooks';
 import { useFamily } from '@/features/family/hooks';
 import { fetchPreferences } from '@/features/notifications/api';
+import { confirmAction } from '@/lib/confirm';
 import { atLocalTime, inZone, nextHalfHour } from '@/lib/dates';
 import { qk, queryClient } from '@/lib/query';
 import { colors, spacing } from '@/theme/tokens';
@@ -143,6 +145,14 @@ export default function EventForm() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: qk.family(family.id) });
       router.back();
+    },
+  });
+
+  const remove = useMutation({
+    mutationFn: () => deleteEvent(params.id as string),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: qk.family(family.id) });
+      router.dismissAll();
     },
   });
 
@@ -320,7 +330,15 @@ export default function EventForm() {
           <TextField label="Notes" placeholder="Anything to remember" value={field.value ?? ''} onChangeText={field.onChange} multiline />
         )}
       />
-      <FormError error={save.error} />
+      <FormError error={save.error ?? remove.error} />
+      {isEdit && scope !== 'occurrence' ? (
+        <Button
+          label={existing.data?.rrule ? 'Delete the whole series' : 'Delete event'}
+          tone="danger"
+          loading={remove.isPending}
+          onPress={() => confirmAction('Delete this event?', 'Both parents and the family display will stop seeing it.', () => remove.mutate())}
+        />
+      ) : null}
       {inZone(new Date(), tz).getTimezoneOffset() !== new Date().getTimezoneOffset() ? (
         <Text variant="small" color={colors.textMuted}>
           Times are in your family's time zone ({tz}).
