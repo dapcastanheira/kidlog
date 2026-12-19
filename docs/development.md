@@ -11,7 +11,7 @@ pnpm install
 pnpm db:start            # starts local Supabase in Docker
 pnpm db:reset            # applies migrations
 cp apps/mobile/.env.example apps/mobile/.env.local
-# fill EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_KEY from `supabase status`
+# fill EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY from `supabase status`
 pnpm mobile              # Expo dev server
 ```
 
