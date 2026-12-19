@@ -631,14 +631,14 @@ isOneToOne: false
                   ]
                 },"notification_preferences": {
                   Row: {
-                    "created_at": string,"default_event_minutes_before": number,"event_reminders": boolean,"family_id": string,"health_reminders": boolean,"id": string,"overdue_reminders": boolean,"quiet_hours_end": string | null,"quiet_hours_start": string | null,"show_health_details": boolean,"task_reminders": boolean,"updated_at": string,"user_id": string
+                    "created_at": string,"default_event_minutes_before": number,"event_reminders": boolean,"family_activity": boolean,"family_id": string,"health_reminders": boolean,"id": string,"overdue_reminders": boolean,"quiet_hours_end": string | null,"quiet_hours_start": string | null,"show_health_details": boolean,"task_reminders": boolean,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"default_event_minutes_before"?: number,"event_reminders"?: boolean,"family_id": string,"health_reminders"?: boolean,"id"?: string,"overdue_reminders"?: boolean,"quiet_hours_end"?: string | null,"quiet_hours_start"?: string | null,"show_health_details"?: boolean,"task_reminders"?: boolean,"updated_at"?: string,"user_id": string
+                    "created_at"?: string,"default_event_minutes_before"?: number,"event_reminders"?: boolean,"family_activity"?: boolean,"family_id": string,"health_reminders"?: boolean,"id"?: string,"overdue_reminders"?: boolean,"quiet_hours_end"?: string | null,"quiet_hours_start"?: string | null,"show_health_details"?: boolean,"task_reminders"?: boolean,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"default_event_minutes_before"?: number,"event_reminders"?: boolean,"family_id"?: string,"health_reminders"?: boolean,"id"?: string,"overdue_reminders"?: boolean,"quiet_hours_end"?: string | null,"quiet_hours_start"?: string | null,"show_health_details"?: boolean,"task_reminders"?: boolean,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"default_event_minutes_before"?: number,"event_reminders"?: boolean,"family_activity"?: boolean,"family_id"?: string,"health_reminders"?: boolean,"id"?: string,"overdue_reminders"?: boolean,"quiet_hours_end"?: string | null,"quiet_hours_start"?: string | null,"show_health_details"?: boolean,"task_reminders"?: boolean,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -651,14 +651,14 @@ isOneToOne: false
                   ]
                 },"notifications": {
                   Row: {
-                    "body": string | null,"created_at": string,"data": NonNullable<Json>,"dedupe_key": string,"family_id": string,"id": string,"kind": string,"read_at": string | null,"scheduled_for": string,"sent_at": string | null,"title": string,"updated_at": string,"user_id": string
+                    "attempts": number,"body": string | null,"claimed_at": string | null,"created_at": string,"data": NonNullable<Json>,"dedupe_key": string,"failed_at": string | null,"family_id": string,"id": string,"kind": string,"last_error": string | null,"read_at": string | null,"scheduled_for": string,"sent_at": string | null,"title": string,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "body"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"dedupe_key": string,"family_id": string,"id"?: string,"kind": string,"read_at"?: string | null,"scheduled_for"?: string,"sent_at"?: string | null,"title": string,"updated_at"?: string,"user_id": string
+                    "attempts"?: number,"body"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"dedupe_key": string,"failed_at"?: string | null,"family_id": string,"id"?: string,"kind": string,"last_error"?: string | null,"read_at"?: string | null,"scheduled_for"?: string,"sent_at"?: string | null,"title": string,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "body"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"dedupe_key"?: string,"family_id"?: string,"id"?: string,"kind"?: string,"read_at"?: string | null,"scheduled_for"?: string,"sent_at"?: string | null,"title"?: string,"updated_at"?: string,"user_id"?: string
+                    "attempts"?: number,"body"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"dedupe_key"?: string,"failed_at"?: string | null,"family_id"?: string,"id"?: string,"kind"?: string,"last_error"?: string | null,"read_at"?: string | null,"scheduled_for"?: string,"sent_at"?: string | null,"title"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -874,6 +874,14 @@ isOneToOne: true
             "accept_invitation":
 { Args: { "p_color"?: string,"p_display_name"?: string,"p_token": string }; Returns: string
                            },
+"claim_due_notifications":
+{ Args: { "p_limit"?: number }; Returns: {
+              "attempts": number,"body": string,"data": Json,"id": string,"quiet_hours_end": string,"quiet_hours_start": string,"timezone": string,"title": string,"tokens": (string)[],"user_id": string
+            }[]
+                           },
+"complete_notifications":
+{ Args: { "p_dead_tokens"?: (string)[],"p_results": Json }; Returns: undefined
+                           },
 "create_family":
 { Args: { "p_color"?: string,"p_display_name"?: string,"p_name": string,"p_timezone"?: string }; Returns: string
                            },
@@ -893,6 +901,9 @@ isOneToOne: true
 "delete_family":
 { Args: { "p_family_id": string }; Returns: undefined
                            },
+"dispatch_candidates":
+{ Args: { "p_now"?: string }; Returns: Json
+                           },
 "preview_invitation":
 { Args: { "p_token": string }; Returns: {
               "expires_at": string,"family_name": string,"invited_by_name": string,"role": Database["public"]['Enums']["family_role"]
@@ -902,6 +913,9 @@ isOneToOne: true
 { Args: { "p_code": string }; Returns: {
               "device_id": string,"family_id": string
             }[]
+                           },
+"register_push_token":
+{ Args: { "p_device_name"?: string,"p_platform": string,"p_token": string }; Returns: undefined
                            },
 "revoke_dashboard_device":
 { Args: { "p_device_id": string }; Returns: undefined
@@ -963,6 +977,9 @@ isOneToOne: true
         isOneToOne: true
         isSetofReturn: false
       } },
+"unregister_push_token":
+{ Args: { "p_token": string }; Returns: undefined
+                           },
 "verify_dashboard_pin":
 { Args: { "p_pin": string }; Returns: boolean
                            }

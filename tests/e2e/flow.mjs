@@ -179,5 +179,20 @@ await tap(D.page, 'Month');
 await D.page.waitForTimeout(800);
 await shot(D.page, '17-calendar-month');
 
+// ---- Notification settings -----------------------------------------------------
+await D.page.getByLabel('Settings', { exact: true }).click();
+await tap(D.page, 'Notifications');
+await see(D.page, 'Remind me about');
+await see(D.page, 'Push notifications work in the KIDLOG app on a phone');
+await D.page.getByLabel('Family updates', { exact: true }).click();
+await tap(D.page, '22–07');
+await D.page.waitForTimeout(800);
+await shot(D.page, '18-notification-settings');
+await D.page.reload();
+await see(D.page, 'Remind me about', 20000);
+const familyUpdates = await D.page.getByLabel('Family updates', { exact: true }).first().isChecked();
+if (familyUpdates) throw new Error('Family updates switch did not persist');
+log('Notification preferences saved and kept after reload');
+
 log('ALL CHECKS PASSED');
 await browser.close();

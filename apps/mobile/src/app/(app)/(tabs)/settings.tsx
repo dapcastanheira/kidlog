@@ -1,13 +1,13 @@
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { ChevronRight, LogOut, Palette, Tablet, UserPlus, Users } from 'lucide-react-native';
+import { Bell, ChevronRight, LogOut, Palette, Tablet, UserPlus, Users } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { Avatar, Card, ColorPicker, Divider, FormError, Row, Screen, Stack, Text } from '@/components/ui';
 import { updateMember } from '@/features/family/api';
 import { isParentRole, useFamily, useMembers } from '@/features/family/hooks';
 import { qk, queryClient } from '@/lib/query';
-import { supabase } from '@/lib/supabase';
+import { signOutEverywhereOnThisPhone } from '@/features/notifications/push';
 import { colors, spacing } from '@/theme/tokens';
 
 const ROLE_LABEL: Record<string, string> = { admin: 'Admin', parent: 'Parent', caregiver: 'Caregiver', dashboard: 'Display' };
@@ -86,10 +86,12 @@ export default function SettingsScreen() {
         Account
       </Text>
       <Card padded={false}>
-        <Item icon={<LogOut size={20} color={colors.danger} />} label="Sign out" danger onPress={() => supabase.auth.signOut()} />
+        <Item icon={<Bell size={20} color={colors.text} />} label="Notifications" onPress={() => router.push('/settings/notifications')} />
+        <Divider style={{ marginLeft: 56 }} />
+        <Item icon={<LogOut size={20} color={colors.danger} />} label="Sign out" danger onPress={() => void signOutEverywhereOnThisPhone()} />
       </Card>
       <Text variant="small" color={colors.textFaint} align="center">
-        Notifications, data export and family deletion arrive in the next milestones.
+        Data export and family deletion arrive in a coming update.
       </Text>
     </Screen>
   );

@@ -20,6 +20,7 @@ import {
 } from '@/features/calendar/api';
 import { useCategories, usePeople } from '@/features/calendar/hooks';
 import { useFamily } from '@/features/family/hooks';
+import { fetchPreferences } from '@/features/notifications/api';
 import { atLocalTime, inZone, nextHalfHour } from '@/lib/dates';
 import { qk, queryClient } from '@/lib/query';
 import { colors, spacing } from '@/theme/tokens';
@@ -65,6 +66,19 @@ export default function EventForm() {
       reminderMinutes: [30],
     },
   });
+
+  // New events start with the person's preferred reminder.
+  const prefs = useQuery({
+    queryKey: qk.notificationPrefs(family.id),
+    queryFn: () => fetchPreferences(family.id),
+    enabled: !isEdit,
+  });
+  const preferredReminder = prefs.data?.default_event_minutes_before;
+  useEffect(() => {
+    if (isEdit || preferredReminder == null) return;
+    const current = getValues('reminderMinutes');
+    if (current.length === 1 && current[0] === 30) setValue('reminderMinutes', [preferredReminder]);
+  }, [isEdit, preferredReminder, getValues, setValue]);
 
   // Prefill when editing.
   useEffect(() => {
