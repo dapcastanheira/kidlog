@@ -8,9 +8,9 @@ import { StatusBar } from 'expo-status-bar';
 import { AvatarStack, Button, LoadingState, Text } from '@/components/ui';
 import type { EventOccurrence } from '@/features/calendar/api';
 import { describeOccurrence, useCategoryMap, useOccurrences, usePeople } from '@/features/calendar/hooks';
-import { WeekGrid } from '@/features/calendar/WeekGrid';
 import { useChildren } from '@/features/children/hooks';
 import { fetchOwnDevice, MODE_LABELS, verifyPin, type DashboardMode, type DashboardWidget } from '@/features/dashboard/api';
+import { CalendarPanel, calendarRange, type CalendarView } from '@/features/dashboard/CalendarPanel';
 import { useDisplayPower } from '@/features/dashboard/useDisplayPower';
 import { ChildrenWidget, EventList, Panel, PhotoWidget, ShoppingWidget, TaskList, wallTheme, type WallTheme } from '@/features/dashboard/widgets';
 import { useFamily } from '@/features/family/hooks';
@@ -53,6 +53,17 @@ export default function Dashboard() {
     return { from: weekStart < new Date(dayKey) ? weekStart : new Date(dayKey), to: addDaysIn(new Date(dayKey), 14, tz), weekStart };
   }, [dayKey, tz]);
   const occ = useOccurrences(family.id, range.from, range.to);
+
+  // Calendar Focus: browse weeks or months. null = follow today.
+  const [calView, setCalView] = useState<CalendarView>('week');
+  const [calAnchor, setCalAnchor] = useState<Date | null>(null);
+  const calDay = calAnchor ?? new Date(dayKey);
+  const calRange = useMemo(() => calendarRange(calView, calDay, tz), [calView, calDay.getTime(), tz]);
+  const calIsCurrent = useMemo(() => {
+    const current = calendarRange(calView, new Date(dayKey), tz);
+    return current.from.getTime() === calRange.from.getTime();
+  }, [calView, dayKey, tz, calRange.from]);
+  const calOcc = useOccurrences(family.id, calRange.from, calRange.to);
   const tasks = useTasks(family.id);
   const toggleTask = useToggleTask(family.id);
   const shopping = useShopping(family.id);
@@ -63,11 +74,15 @@ export default function Dashboard() {
 
   const visibleMembers = config?.visible_member_ids ?? [];
   const visibleChildren = config?.visible_child_ids ?? [];
-  const allOcc = useMemo(() => {
-    const list = occ.data ?? [];
-    if (!visibleMembers.length && !visibleChildren.length) return list;
-    return list.filter((o) => o.event.attendees.length === 0 || o.event.attendees.some((a) => (a.member_id && visibleMembers.includes(a.member_id)) || (a.child_id && visibleChildren.includes(a.child_id))));
-  }, [occ.data, visibleMembers, visibleChildren]);
+  const filterVisible = useCallback(
+    (list: EventOccurrence[]) => {
+      if (!visibleMembers.length && !visibleChildren.length) return list;
+      return list.filter((o) => o.event.attendees.length === 0 || o.event.attendees.some((a) => (a.member_id && visibleMembers.includes(a.member_id)) || (a.child_id && visibleChildren.includes(a.child_id))));
+    },
+    [visibleMembers, visibleChildren],
+  );
+  const allOcc = useMemo(() => filterVisible(occ.data ?? []), [occ.data, filterVisible]);
+  const calendarOcc = useMemo(() => filterVisible(calOcc.data ?? []), [calOcc.data, filterVisible]);
 
   const tomorrow = addDaysIn(todayStart, 1, tz);
   const today = allOcc.filter((o) => o.start < tomorrow && o.end >= todayStart);
@@ -84,16 +99,24 @@ export default function Dashboard() {
   // Screensaver after inactivity.
   const [sleeping, setSleeping] = useState(false);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // After 5 minutes untouched, the calendar returns to the current week.
+  const browseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resetIdle = useCallback(() => {
     setSleeping(false);
     if (idleTimer.current) clearTimeout(idleTimer.current);
     const minutes = config?.screensaver_after_minutes;
     if (minutes) idleTimer.current = setTimeout(() => setSleeping(true), minutes * 60_000);
+    if (browseTimer.current) clearTimeout(browseTimer.current);
+    browseTimer.current = setTimeout(() => {
+      setCalAnchor(null);
+      setCalView('week');
+    }, 5 * 60_000);
   }, [config?.screensaver_after_minutes]);
   useEffect(() => {
     resetIdle();
     return () => {
       if (idleTimer.current) clearTimeout(idleTimer.current);
+      if (browseTimer.current) clearTimeout(browseTimer.current);
     };
   }, [resetIdle]);
 
@@ -159,17 +182,19 @@ export default function Dashboard() {
       case 'week':
         return (
           <View key={w.id} style={[styles.weekPanel, { backgroundColor: theme.surface, flex: 3 }]}>
-            <WeekGrid
-              days={Array.from({ length: 7 }, (_, i) => addDaysIn(range.weekStart, i, tz))}
-              occurrences={privacy ? allOcc.map((o) => ({ ...o, event: { ...o.event, title: 'Busy' }, exception: o.exception ? { ...o.exception, title: null } : undefined })) : allOcc}
-              timeZone={tz}
+            <CalendarPanel
+              view={calView}
+              onView={setCalView}
+              anchor={calDay}
+              onAnchor={setCalAnchor}
+              isCurrent={calIsCurrent}
+              onToday={() => setCalAnchor(null)}
+              occurrences={privacy ? calendarOcc.map((o) => ({ ...o, event: { ...o.event, title: 'Busy' }, exception: o.exception ? { ...o.exception, title: null } : undefined })) : calendarOcc}
+              tz={tz}
               byId={byId}
               categories={categories}
               onPressEvent={setSelected}
-              hourStart={7}
-              hourEnd={21}
-              hourHeight={44}
-              large
+              theme={theme}
               night={night}
             />
           </View>
@@ -237,7 +262,7 @@ function Header({
   const offline = !online || realtime === 'offline';
   const modes: { key: DashboardMode; label: string; icon: typeof LayoutGrid }[] = [
     { key: 'overview', label: 'Overview', icon: LayoutGrid },
-    { key: 'calendar', label: 'Week', icon: CalendarDays },
+    { key: 'calendar', label: 'Calendar', icon: CalendarDays },
     { key: 'wall', label: 'Wall', icon: ImageIcon },
   ];
   return (
