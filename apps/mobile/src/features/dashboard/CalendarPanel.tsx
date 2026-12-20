@@ -1,20 +1,22 @@
 import { addMonths, endOfMonth, startOfMonth } from 'date-fns';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { Text } from '@/components/ui';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AvatarStack, Text } from '@/components/ui';
 import type { EventCategory, EventOccurrence } from '@/features/calendar/api';
-import type { Person } from '@/features/calendar/hooks';
-import { WeekGrid } from '@/features/calendar/WeekGrid';
-import { addDaysIn, formatDay, inZone, sameDayIn, startOfDayIn, startOfWeekIn } from '@/lib/dates';
+import { describeOccurrence, type Person } from '@/features/calendar/hooks';
+import { addDaysIn, formatDay, formatTime, inZone, sameDayIn, startOfDayIn, startOfWeekIn } from '@/lib/dates';
 import { colors, radius, spacing, touch, type as typeScale } from '@/theme/tokens';
 import type { WallTheme } from './widgets';
 
 export type CalendarView = 'week' | 'month';
 
-/** The date range a calendar view needs, anchored on any day inside it. */
+/**
+ * The date range a calendar view needs. The week view is the day before the
+ * anchor, the anchor day and the 5 days after it, so tomorrow is always visible.
+ */
 export function calendarRange(view: CalendarView, anchor: Date, tz: string) {
   if (view === 'week') {
-    const from = startOfWeekIn(anchor, tz);
+    const from = addDaysIn(startOfDayIn(anchor, tz), -1, tz);
     return { from, to: addDaysIn(from, 7, tz) };
   }
   const local = inZone(anchor, tz);
@@ -63,18 +65,6 @@ export function CalendarPanel({
     view === 'week'
       ? `${formatDay(range.from, tz, 'd MMM')} – ${formatDay(addDaysIn(range.from, 6, tz), tz, 'd MMM yyyy')}`
       : formatDay(anchor, tz, 'MMMM yyyy');
-  // Show 07:00 to 21:00, stretched to fit any earlier or later event that week.
-  let hourStart = 7;
-  let hourEnd = 21;
-  for (const o of occurrences) {
-    if (o.event.all_day || o.end <= range.from || o.start >= range.to) continue;
-    const s = inZone(o.start, tz);
-    const e = inZone(o.end, tz);
-    hourStart = Math.min(hourStart, s.getHours());
-    if (sameDayIn(o.start, o.end, tz)) hourEnd = Math.max(hourEnd, e.getHours() + (e.getMinutes() > 0 ? 1 : 0));
-    else hourEnd = 24;
-  }
-  hourEnd = Math.min(24, Math.max(hourEnd, hourStart + 1));
   const views: { key: CalendarView; label: string }[] = [
     { key: 'week', label: 'Week' },
     { key: 'month', label: 'Month' },
@@ -129,17 +119,14 @@ export function CalendarPanel({
       </View>
 
       {view === 'week' ? (
-        <WeekGrid
+        <DayColumns
           days={Array.from({ length: 7 }, (_, i) => addDaysIn(range.from, i, tz))}
           occurrences={occurrences}
-          timeZone={tz}
+          tz={tz}
           byId={byId}
           categories={categories}
           onPressEvent={onPressEvent}
-          hourStart={hourStart}
-          hourEnd={hourEnd}
-          hourHeight={44}
-          large
+          theme={theme}
           night={night}
         />
       ) : (
@@ -156,6 +143,91 @@ export function CalendarPanel({
           }}
         />
       )}
+    </View>
+  );
+}
+
+/** Card sizes by how busy a day is: few events get big cards, many get compact ones. */
+function density(count: number) {
+  if (count <= 3) return { title: 18, line: 23, time: 15, maxHeight: 150, minHeight: 72, lines: 3, avatars: 28 };
+  if (count <= 5) return { title: 16, line: 20, time: 14, maxHeight: 110, minHeight: 56, lines: 2, avatars: 22 };
+  if (count <= 8) return { title: 15, line: 19, time: 13, maxHeight: 80, minHeight: 44, lines: 2, avatars: 0 };
+  return { title: 13, line: 17, time: 12, maxHeight: 56, minHeight: 34, lines: 1, avatars: 0 };
+}
+
+function DayColumns({
+  days,
+  occurrences,
+  tz,
+  byId,
+  categories,
+  onPressEvent,
+  theme,
+  night,
+}: {
+  days: Date[];
+  occurrences: EventOccurrence[];
+  tz: string;
+  byId: Map<string, Person>;
+  categories: Map<string, EventCategory>;
+  onPressEvent: (o: EventOccurrence) => void;
+  theme: WallTheme;
+  night: boolean;
+}) {
+  const now = new Date();
+  return (
+    <View style={{ flex: 1, flexDirection: 'row', gap: spacing.sm }}>
+      {days.map((day) => {
+        const dayEnd = addDaysIn(day, 1, tz);
+        const items = occurrences
+          .filter((o) => o.start < dayEnd && o.end > day)
+          .sort((a, b) => Number(b.event.all_day) - Number(a.event.all_day) || a.start.getTime() - b.start.getTime());
+        const isToday = sameDayIn(day, now, tz);
+        const past = dayEnd.getTime() <= now.getTime();
+        const d = density(items.length);
+        return (
+          <View key={day.toISOString()} style={[styles.dayCol, isToday && { backgroundColor: night ? colors.night.canvas : colors.sageTint }]}>
+            <View style={{ alignItems: 'center', paddingVertical: spacing.xs }}>
+              <Text style={[typeScale.wallSmall, { color: isToday ? theme.text : theme.muted }]}>{isToday ? 'Today' : formatDay(day, tz, 'EEE')}</Text>
+              <Text style={[typeScale.wallHeading, { color: theme.text, opacity: past ? 0.55 : 1 }]}>{formatDay(day, tz, 'd')}</Text>
+            </View>
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, gap: 6, paddingBottom: 4 }} showsVerticalScrollIndicator={false}>
+              {items.length === 0 ? (
+                <Text style={[typeScale.wallSmall, { color: theme.muted, textAlign: 'center', opacity: 0.6, paddingTop: spacing.md }]}>–</Text>
+              ) : (
+                items.map((o) => {
+                  const info = describeOccurrence(o, byId, categories);
+                  const when = o.event.all_day ? 'All day' : formatTime(o.start, tz);
+                  return (
+                    <Pressable
+                      key={o.key}
+                      onPress={() => onPressEvent(o)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${info.title}, ${formatDay(o.start, tz)}, ${o.event.all_day ? 'all day' : `${formatTime(o.start, tz)} to ${formatTime(o.end, tz)}`}`}
+                      style={[
+                        styles.card,
+                        { backgroundColor: info.color, flexGrow: 1, flexBasis: 0, minHeight: d.minHeight, maxHeight: d.maxHeight, opacity: o.end.getTime() < now.getTime() ? 0.55 : 1 },
+                      ]}
+                    >
+                      <Text style={{ fontSize: d.time, lineHeight: d.time + 4, color: colors.text, opacity: 0.75 }} numberOfLines={1}>
+                        {when}
+                      </Text>
+                      <Text style={{ fontSize: d.title, lineHeight: d.line, color: colors.text, fontWeight: '600' }} numberOfLines={d.lines}>
+                        {info.title}
+                      </Text>
+                      {d.avatars && info.people.length ? (
+                        <View style={{ marginTop: 'auto', paddingTop: 2 }}>
+                          <AvatarStack people={info.people} size={d.avatars} max={3} />
+                        </View>
+                      ) : null}
+                    </Pressable>
+                  );
+                })
+              )}
+            </ScrollView>
+          </View>
+        );
+      })}
     </View>
   );
 }
@@ -239,6 +311,8 @@ function MonthGrid({
 }
 
 const styles = StyleSheet.create({
+  dayCol: { flex: 1, borderRadius: radius.lg, paddingHorizontal: 4, paddingBottom: 4, gap: 4 },
+  card: { borderRadius: radius.md, paddingHorizontal: 8, paddingVertical: 7, overflow: 'hidden' },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   round: { width: touch.wall - 8, height: touch.wall - 8, borderRadius: (touch.wall - 8) / 2, alignItems: 'center', justifyContent: 'center' },
   pill: { paddingHorizontal: spacing.lg, height: touch.wall - 16, borderRadius: radius.pill, justifyContent: 'center', marginLeft: spacing.sm },

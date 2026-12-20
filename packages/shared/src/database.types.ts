@@ -895,6 +895,9 @@ isOneToOne: true
               "code": string,"expires_at": string
             }[]
                            },
+"dashboard_create_event":
+{ Args: { "p_title": string; "p_starts_at": string; "p_ends_at": string; "p_all_day"?: boolean; "p_category_id"?: string; "p_member_ids"?: string[]; "p_child_ids"?: string[]; "p_rrule"?: string }; Returns: string
+                           },
 "dashboard_heartbeat":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
