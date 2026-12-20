@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { CalendarDays, CloudOff, LayoutGrid, Lock, Image as ImageIcon, Plus, Users, X } from 'lucide-react-native';
+import { CalendarDays, CloudOff, LayoutGrid, Lock, Image as ImageIcon, Maximize, Minimize, Moon, Plus, Sun, Users, X } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
@@ -13,6 +13,7 @@ import { fetchOwnDevice, MODE_LABELS, verifyPin, type DashboardMode, type Dashbo
 import { AddEventSheet } from '@/features/dashboard/AddEventSheet';
 import { CalendarPanel, calendarRange, type CalendarView } from '@/features/dashboard/CalendarPanel';
 import { PeopleBoard } from '@/features/dashboard/PeopleBoard';
+import { useFullscreen } from '@/features/dashboard/useFullscreen';
 import { useDisplayPower } from '@/features/dashboard/useDisplayPower';
 import { ChildrenWidget, EventList, Panel, PhotoWidget, ShoppingWidget, TaskList, wallTheme, type WallTheme } from '@/features/dashboard/widgets';
 import { useFamily } from '@/features/family/hooks';
@@ -42,7 +43,7 @@ export default function Dashboard() {
   const tz = family.timezone;
   const device = useQuery({ queryKey: qk.dashboardConfig(family.id, member.id), queryFn: () => fetchOwnDevice(member.id) });
   const config = device.data?.config ?? null;
-  const { night } = useDisplayPower(config, tz);
+  const { night, toggleNight } = useDisplayPower(config, tz);
   const theme = wallTheme(night);
   const now = useNow();
 
@@ -229,7 +230,7 @@ export default function Dashboard() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.canvas }} edges={['top', 'bottom', 'left', 'right']} onTouchStart={resetIdle}>
       <StatusBar hidden />
-      <Header theme={theme} now={now} tz={tz} familyName={family.name} mode={mode} onMode={setMode} onLock={() => setLockOpen(true)} onAdd={() => setAdding(true)} />
+      <Header theme={theme} now={now} tz={tz} familyName={family.name} mode={mode} onMode={setMode} onLock={() => setLockOpen(true)} onAdd={() => setAdding(true)} onToggleNight={toggleNight} />
 
       <View style={styles.body}>
         {mode === 'people' ? (
@@ -278,6 +279,7 @@ function Header({
   onMode,
   onLock,
   onAdd,
+  onToggleNight,
 }: {
   theme: WallTheme;
   now: Date;
@@ -287,7 +289,9 @@ function Header({
   onMode: (m: DisplayMode) => void;
   onLock: () => void;
   onAdd: () => void;
+  onToggleNight: () => void;
 }) {
+  const fullscreen = useFullscreen();
   const online = useConnection((s) => s.online);
   const realtime = useConnection((s) => s.realtime);
   const offline = !online || realtime === 'offline';
@@ -303,7 +307,7 @@ function Header({
         <Text style={[typeScale.wallClock, { color: theme.text }]}>{formatTime(now, tz)}</Text>
         <View style={{ paddingBottom: 12, flexShrink: 1, minWidth: 0 }}>
           <Text style={[typeScale.wallTitle, { color: theme.text }]} numberOfLines={1}>
-            {formatDay(now, tz, 'EEEE d MMM')}
+            {formatDay(now, tz, 'EEE d MMM')}
           </Text>
           <Text style={[typeScale.wallBody, { color: theme.muted }]} numberOfLines={1}>
             {greeting(tz, now)}, {familyName}
@@ -317,8 +321,8 @@ function Header({
             <Text style={[typeScale.wallSmall, { color: colors.text }]}>{online ? 'Reconnecting' : 'Offline'}</Text>
           </View>
         ) : null}
-        <Pressable onPress={onAdd} style={styles.addBtn} accessibilityRole="button" accessibilityLabel="Add an event">
-          <Plus size={28} color={colors.canvas} />
+        <Pressable onPress={onAdd} style={[styles.addBtn, theme.night && { backgroundColor: colors.sage }]} accessibilityRole="button" accessibilityLabel="Add an event">
+          <Plus size={28} color={theme.night ? colors.text : colors.canvas} />
         </Pressable>
         <View style={[styles.modeBar, { backgroundColor: theme.surface }]}>
           {modes.map((m) => {
@@ -339,9 +343,25 @@ function Header({
             );
           })}
         </View>
-        <Pressable onLongPress={onLock} delayLongPress={800} style={[styles.lockBtn, { backgroundColor: theme.surface }]} accessibilityLabel="Display settings, press and hold">
-          <Lock size={20} color={theme.muted} />
-        </Pressable>
+        <View style={[styles.tools, { backgroundColor: theme.surface }]}>
+          <Pressable
+            onPress={onToggleNight}
+            style={styles.toolBtn}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: theme.night }}
+            accessibilityLabel={theme.night ? 'Switch to day mode' : 'Switch to night mode'}
+          >
+            {theme.night ? <Sun size={24} color={theme.text} /> : <Moon size={22} color={theme.muted} />}
+          </Pressable>
+          {fullscreen.supported ? (
+            <Pressable onPress={fullscreen.toggle} style={styles.toolBtn} accessibilityRole="button" accessibilityLabel={fullscreen.active ? 'Exit full screen' : 'Full screen'}>
+              {fullscreen.active ? <Minimize size={22} color={theme.muted} /> : <Maximize size={22} color={theme.muted} />}
+            </Pressable>
+          ) : null}
+          <Pressable onLongPress={onLock} delayLongPress={800} style={styles.toolBtn} accessibilityLabel="Display settings, press and hold">
+            <Lock size={20} color={theme.muted} />
+          </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -490,8 +510,10 @@ const styles = StyleSheet.create({
   col: { gap: spacing.lg },
   weekPanel: { borderRadius: radius.xl, padding: spacing.lg },
   modeBar: { flexDirection: 'row', borderRadius: radius.pill, padding: 6, gap: 4 },
-  modeBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, minHeight: touch.wall - 8, borderRadius: radius.pill },
+  modeBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, minHeight: touch.wall - 8, borderRadius: radius.pill },
   addBtn: { width: touch.wall, height: touch.wall, borderRadius: touch.wall / 2, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  tools: { flexDirection: 'row', borderRadius: radius.pill, padding: 6, gap: 2 },
+  toolBtn: { width: touch.wall - 8, height: touch.wall - 8, borderRadius: (touch.wall - 8) / 2, alignItems: 'center', justifyContent: 'center' },
   lockBtn: { width: touch.wall, height: touch.wall, borderRadius: touch.wall / 2, alignItems: 'center', justifyContent: 'center' },
   offline: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.butter, paddingHorizontal: spacing.lg, height: 48, borderRadius: radius.pill },
   backdrop: { flex: 1, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center' },

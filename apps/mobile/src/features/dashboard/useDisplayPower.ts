@@ -1,7 +1,8 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Brightness from 'expo-brightness';
 import { useKeepAwake } from 'expo-keep-awake';
 import * as ScreenOrientation from 'expo-screen-orientation';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { BackHandler, Platform } from 'react-native';
 import { inZone } from '@/lib/dates';
 import type { DashboardConfig } from './api';
@@ -22,6 +23,10 @@ export function isNightNow(config: Pick<DashboardConfig, 'theme' | 'night_starts
   return start > end ? m >= start || m < end : m >= start && m < end;
 }
 
+const OVERRIDE_KEY = 'kidlog.display.dayNightOverride';
+/** A manual day/night choice, kept until the schedule itself next flips. */
+type Override = { night: boolean; scheduledAtSet: boolean };
+
 /**
  * Always-on behaviour for the wall tablet: stay awake, landscape, no
  * accidental back-navigation, and dim on the night schedule (never pinned at
@@ -29,7 +34,36 @@ export function isNightNow(config: Pick<DashboardConfig, 'theme' | 'night_starts
  */
 export function useDisplayPower(config: DashboardConfig | null | undefined, timeZone: string) {
   useKeepAwake('kidlog-dashboard');
-  const [night, setNight] = useState(() => (config ? isNightNow(config, timeZone) : false));
+  const [scheduled, setScheduled] = useState(() => (config ? isNightNow(config, timeZone) : false));
+  const [override, setOverride] = useState<Override | null>(null);
+
+  useEffect(() => {
+    AsyncStorage.getItem(OVERRIDE_KEY)
+      .then((raw) => raw && setOverride(JSON.parse(raw) as Override))
+      .catch(() => undefined);
+  }, []);
+
+  // When the schedule moves on (evening or morning), the manual choice ends.
+  useEffect(() => {
+    if (override && override.scheduledAtSet !== scheduled) {
+      setOverride(null);
+      AsyncStorage.removeItem(OVERRIDE_KEY).catch(() => undefined);
+    }
+  }, [override, scheduled]);
+
+  const night = override && override.scheduledAtSet === scheduled ? override.night : scheduled;
+
+  const toggleNight = useCallback(() => {
+    const next = !night;
+    if (next === scheduled) {
+      setOverride(null);
+      AsyncStorage.removeItem(OVERRIDE_KEY).catch(() => undefined);
+    } else {
+      const o = { night: next, scheduledAtSet: scheduled };
+      setOverride(o);
+      AsyncStorage.setItem(OVERRIDE_KEY, JSON.stringify(o)).catch(() => undefined);
+    }
+  }, [night, scheduled]);
 
   useEffect(() => {
     if (Platform.OS === 'web') return;
@@ -43,7 +77,7 @@ export function useDisplayPower(config: DashboardConfig | null | undefined, time
 
   useEffect(() => {
     if (!config) return;
-    const tick = () => setNight(isNightNow(config, timeZone));
+    const tick = () => setScheduled(isNightNow(config, timeZone));
     tick();
     const t = setInterval(tick, 60_000);
     return () => clearInterval(t);
@@ -55,5 +89,5 @@ export function useDisplayPower(config: DashboardConfig | null | undefined, time
     Brightness.setBrightnessAsync(level).catch(() => undefined);
   }, [night, config]);
 
-  return { night };
+  return { night, toggleNight, manual: Boolean(override) };
 }
