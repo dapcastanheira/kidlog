@@ -20,6 +20,12 @@ export async function updatePreferences(id: string, patch: TablesUpdate<'notific
   if (error) throw error;
 }
 
+/** Sends a notification to all of your own devices, right away. */
+export async function sendTestNotification(familyId: string) {
+  const { error } = await supabase.rpc('send_test_notification', { p_family_id: familyId });
+  if (error) throw error;
+}
+
 export const QUIET_HOURS = [
   { value: 'off', label: 'Off', start: null, end: null },
   { value: '21-07', label: '21–07', start: '21:00', end: '07:00' },

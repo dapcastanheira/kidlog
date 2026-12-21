@@ -920,6 +920,9 @@ isOneToOne: true
 "register_push_token":
 { Args: { "p_device_name"?: string,"p_platform": string,"p_token": string }; Returns: undefined
                            },
+"register_web_push":
+{ Args: { "p_auth": string,"p_device_name"?: string,"p_endpoint": string,"p_p256dh": string }; Returns: undefined
+                           },
 "revoke_dashboard_device":
 { Args: { "p_device_id": string }; Returns: undefined
                            },
@@ -928,6 +931,9 @@ isOneToOne: true
                            },
 "save_vaccination":
 { Args: { "p_administered_on"?: string,"p_child_id": string,"p_create_reminder"?: boolean,"p_dose_number"?: number,"p_family_id": string,"p_next_due_on"?: string,"p_notes"?: string,"p_provider_name"?: string,"p_vaccination_id"?: string,"p_vaccine_name": string }; Returns: string
+                           },
+"send_test_notification":
+{ Args: { "p_family_id": string }; Returns: undefined
                            },
 "set_dashboard_pin":
 { Args: { "p_device_id": string,"p_pin": string }; Returns: undefined
@@ -983,8 +989,14 @@ isOneToOne: true
 "unregister_push_token":
 { Args: { "p_token": string }; Returns: undefined
                            },
+"unregister_web_push":
+{ Args: { "p_endpoint": string }; Returns: undefined
+                           },
 "verify_dashboard_pin":
 { Args: { "p_pin": string }; Returns: boolean
+                           },
+"web_push_public_key":
+{ Args: never; Returns: string
                            }
           }
           Enums: {

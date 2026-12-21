@@ -52,20 +52,18 @@ supabase functions serve --env-file supabase/functions/.env
 curl -X POST http://127.0.0.1:54321/functions/v1/dispatch-notifications -H 'x-dispatch-secret: dev'
 ```
 
-Locally the cron job is a no-op until the Vault secrets below exist.
+Locally the cron job is a no-op until the Vault secret `project_url` exists (see below).
 
 ## Production setup (not done yet)
 
 - Supabase project in an EU region; enable anonymous sign-ins (used by the tablet) and set redirect URLs `kidlog://**`.
 - Expo account and EAS builds; Apple Developer account for iOS push (upload the APNs key with `eas credentials`), Firebase project for Android push (FCM v1 key in EAS).
-- Deploy the sender and wire the schedule:
+- Deploy the sender and wire the schedule. `dispatch_secret` and the web push keys create themselves in Vault, so only the project URL is set by hand (done on the live project on 2026-12-21):
 
 ```bash
-supabase functions deploy dispatch-notifications
-supabase secrets set DISPATCH_SECRET=<random>          # optional: EXPO_ACCESS_TOKEN=<token>
+supabase functions deploy dispatch-notifications       # optional secret: EXPO_ACCESS_TOKEN=<token>
 ```
 
 ```sql
 select vault.create_secret('https://<project-ref>.supabase.co', 'project_url');
-select vault.create_secret('<same random value>', 'dispatch_secret');
 ```

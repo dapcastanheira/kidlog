@@ -1,11 +1,8 @@
 import { REMINDER_PRESETS } from '@kidlog/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { Bell, BellOff, CalendarDays, CheckSquare, ChevronLeft, Clock, HeartPulse, Users } from 'lucide-react-native';
-import { useCallback, useEffect, useState } from 'react';
-import { AppState, Linking } from 'react-native';
+import { CalendarDays, CheckSquare, ChevronLeft, Clock, HeartPulse, Users } from 'lucide-react-native';
 import {
-  Button,
   Card,
   Chip,
   Divider,
@@ -29,7 +26,7 @@ import {
   updatePreferences,
   type NotificationPreferences,
 } from '@/features/notifications/api';
-import { enablePush, getPushStatus, type PushStatus } from '@/features/notifications/push';
+import { PushCard } from '@/features/notifications/PushCard';
 import { qk, queryClient } from '@/lib/query';
 import { colors, spacing } from '@/theme/tokens';
 
@@ -37,16 +34,6 @@ export default function NotificationSettings() {
   const { family } = useFamily();
   const key = qk.notificationPrefs(family.id);
   const prefs = useQuery({ queryKey: key, queryFn: () => fetchPreferences(family.id) });
-  const [status, setStatus] = useState<PushStatus | null>(null);
-
-  const refreshStatus = useCallback(() => void getPushStatus().then(setStatus), []);
-  useEffect(() => {
-    refreshStatus();
-    const sub = AppState.addEventListener('change', (s) => s === 'active' && refreshStatus());
-    return () => sub.remove();
-  }, [refreshStatus]);
-
-  const enable = useMutation({ mutationFn: enablePush, onSuccess: setStatus });
 
   const save = useMutation({
     mutationFn: (patch: Partial<NotificationPreferences>) => updatePreferences(prefs.data!.id, patch),
@@ -67,8 +54,7 @@ export default function NotificationSettings() {
         <Text variant="title">Notifications</Text>
       </Row>
 
-      <PermissionCard status={status} onEnable={() => enable.mutate()} loading={enable.isPending} />
-      <FormError error={enable.error} />
+      <PushCard familyId={family.id} />
 
       {prefs.isPending ? (
         <LoadingState />
@@ -157,50 +143,5 @@ export default function NotificationSettings() {
         </>
       )}
     </Screen>
-  );
-}
-
-function PermissionCard({ status, onEnable, loading }: { status: PushStatus | null; onEnable: () => void; loading: boolean }) {
-  if (status === null) return null;
-  if (status === 'granted') {
-    return (
-      <Card>
-        <Row gap={spacing.md}>
-          <Bell size={22} color={colors.sageDeep} />
-          <Text style={{ flex: 1 }}>This phone gets KIDLOG notifications.</Text>
-        </Row>
-      </Card>
-    );
-  }
-  if (status === 'unavailable') {
-    return (
-      <Card>
-        <Row gap={spacing.md}>
-          <BellOff size={22} color={colors.textMuted} />
-          <Text color={colors.textMuted} style={{ flex: 1 }}>
-            Push notifications work in the KIDLOG app on a phone. Your choices below still apply to your other devices.
-          </Text>
-        </Row>
-      </Card>
-    );
-  }
-  return (
-    <Card>
-      <Stack gap={spacing.md}>
-        <Row gap={spacing.md}>
-          <BellOff size={22} color={colors.text} />
-          <Text style={{ flex: 1 }}>
-            {status === 'denied'
-              ? 'Notifications are turned off for KIDLOG in your phone settings.'
-              : 'Get reminders and family updates on this phone.'}
-          </Text>
-        </Row>
-        {status === 'denied' ? (
-          <Button label="Open phone settings" tone="secondary" onPress={() => void Linking.openSettings()} />
-        ) : (
-          <Button label="Turn on notifications" loading={loading} onPress={onEnable} />
-        )}
-      </Stack>
-    </Card>
   );
 }

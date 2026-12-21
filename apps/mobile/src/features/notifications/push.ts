@@ -5,7 +5,7 @@ import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { supabase } from '@/lib/supabase';
 
-/** Push works only in native builds on real devices. */
+/** Native builds on real devices. The web build uses push.web.ts instead. */
 export const pushSupported = Platform.OS !== 'web';
 
 const TOKEN_KEY = 'kidlog.pushToken';
@@ -21,7 +21,8 @@ if (pushSupported) {
   });
 }
 
-export type PushStatus = 'granted' | 'denied' | 'undetermined' | 'unavailable';
+/** `needs-install`: iPhone Safari, before KIDLOG is added to the Home Screen. */
+export type PushStatus = 'granted' | 'denied' | 'undetermined' | 'unavailable' | 'needs-install';
 
 export async function getPushStatus(): Promise<PushStatus> {
   if (!pushSupported || !Device.isDevice) return 'unavailable';
