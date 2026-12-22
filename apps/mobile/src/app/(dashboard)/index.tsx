@@ -10,7 +10,7 @@ import type { EventOccurrence } from '@/features/calendar/api';
 import { describeOccurrence, useCategories, useCategoryMap, useOccurrences, usePeople } from '@/features/calendar/hooks';
 import { useChildren } from '@/features/children/hooks';
 import { fetchOwnDevice, MODE_LABELS, verifyPin, type DashboardMode, type DashboardWidget } from '@/features/dashboard/api';
-import { AddEventSheet } from '@/features/dashboard/AddEventSheet';
+import { AddSheet } from '@/features/dashboard/AddSheet';
 import { CalendarPanel, calendarRange, type CalendarView } from '@/features/dashboard/CalendarPanel';
 import { PeopleBoard } from '@/features/dashboard/PeopleBoard';
 import { ViewMenu, type DisplayMode } from '@/features/dashboard/ViewMenu';
@@ -265,7 +265,7 @@ export default function Dashboard() {
         )}
       </View>
 
-      <AddEventSheet open={adding} onClose={() => setAdding(false)} familyId={family.id} tz={tz} people={people} categories={categoryList.data ?? []} />
+      {adding ? <AddSheet onClose={() => setAdding(false)} familyId={family.id} tz={tz} people={people} categories={categoryList.data ?? []} /> : null}
       <EventSheet occ={selected} onClose={() => setSelected(null)} tz={tz} byId={byId} categories={categories} privacy={privacy} />
       <LockSheet open={lockOpen} pinEnabled={Boolean(config?.pin_enabled)} onClose={() => setLockOpen(false)} />
       {sleeping ? <Screensaver now={now} tz={tz} onWake={resetIdle} familyId={family.id} /> : null}
@@ -325,7 +325,7 @@ function Header({
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
         <ViewMenu mode={mode} onMode={onMode} open={viewMenuOpen} onOpenChange={onViewMenuOpen} theme={theme} />
-        <Pressable onPress={onAdd} style={[styles.addBtn, theme.night && { backgroundColor: colors.sage }]} accessibilityRole="button" accessibilityLabel="Add an event">
+        <Pressable onPress={onAdd} style={[styles.addBtn, theme.night && { backgroundColor: colors.sage }]} accessibilityRole="button" accessibilityLabel="Add to KIDLOG">
           <Plus size={28} color={theme.night ? colors.text : colors.canvas} />
         </Pressable>
         <View style={[styles.tools, { backgroundColor: theme.surface }]}>

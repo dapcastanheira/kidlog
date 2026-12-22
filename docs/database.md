@@ -8,6 +8,7 @@ Migrations in `supabase/migrations`:
 | `…0200_domain.sql` | children, calendar, events, exceptions, reminders, tasks, health, dashboard, shopping, photos, documents, audit log, realtime publication |
 | `…0300_rpc.sql` | create_family, invitations, pairing, dashboard PIN, task/shopping ticks for the tablet, save_medical_appointment, save_vaccination, delete_family |
 | `…0400_storage.sql` | private buckets keyed by `family_id/` path prefix |
+| `…0800_dashboard_add_more.sql` | lets the tablet create tasks, appointments, vaccinations and children (create only, it cannot read medical details) |
 
 Conventions:
 

@@ -895,8 +895,20 @@ isOneToOne: true
               "code": string,"expires_at": string
             }[]
                            },
+"dashboard_create_appointment":
+{ Args: { "p_child_id": string; "p_starts_at": string; "p_ends_at": string; "p_doctor_name"?: string; "p_facility"?: string; "p_address"?: string; "p_reason"?: string; "p_notes"?: string }; Returns: undefined
+                           },
+"dashboard_create_child":
+{ Args: { "p_first_name": string; "p_color": string; "p_last_name"?: string; "p_date_of_birth"?: string }; Returns: undefined
+                           },
 "dashboard_create_event":
 { Args: { "p_title": string; "p_starts_at": string; "p_ends_at": string; "p_all_day"?: boolean; "p_category_id"?: string; "p_member_ids"?: string[]; "p_child_ids"?: string[]; "p_rrule"?: string }; Returns: string
+                           },
+"dashboard_create_task":
+{ Args: { "p_title": string; "p_description"?: string; "p_category_id"?: string; "p_child_id"?: string; "p_priority"?: Database["public"]['Enums']["task_priority"]; "p_due_at"?: string; "p_rrule"?: string; "p_member_ids"?: string[] }; Returns: undefined
+                           },
+"dashboard_create_vaccination":
+{ Args: { "p_child_id": string; "p_vaccine_name": string; "p_dose_number"?: number; "p_administered_on"?: string; "p_next_due_on"?: string; "p_provider_name"?: string; "p_notes"?: string; "p_create_reminder"?: boolean }; Returns: undefined
                            },
 "dashboard_heartbeat":
 { Args: Record<PropertyKey, never>; Returns: undefined
