@@ -1,11 +1,13 @@
 import { Stack } from 'expo-router';
-import { useActiveMembership } from '@/features/family/hooks';
+import { isParentRole, useActiveMembership } from '@/features/family/hooks';
+import { usePushNotifications } from '@/features/notifications/hooks';
 import { useFamilyRealtime } from '@/lib/realtime';
 import { colors } from '@/theme/tokens';
 
 export default function AppLayout() {
   const { membership } = useActiveMembership();
   useFamilyRealtime(membership?.family.id);
+  usePushNotifications(isParentRole(membership?.member.role));
 
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas } }}>
@@ -20,6 +22,7 @@ export default function AppLayout() {
       <Stack.Screen name="health/vaccination" options={{ presentation: 'modal' }} />
       <Stack.Screen name="settings/invite" options={{ presentation: 'modal' }} />
       <Stack.Screen name="settings/display" />
+      <Stack.Screen name="settings/notifications" />
     </Stack>
   );
 }

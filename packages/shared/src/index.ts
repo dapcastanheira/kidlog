@@ -1,5 +1,6 @@
 export * from './constants';
 export * from './recurrence';
+export * from './reminders';
 export * from './validation';
 export type { Database, Json } from './database.types';
 

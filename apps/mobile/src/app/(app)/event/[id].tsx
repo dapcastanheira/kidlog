@@ -3,27 +3,18 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Bell, ChevronLeft, Clock, MapPin, Repeat, ShieldCheck, StickyNote } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { Alert, Platform, View } from 'react-native';
+import { View } from 'react-native';
 import { Avatar, Button, Card, EmptyState, ErrorState, FormError, IconButton, LoadingState, Row, Screen, Stack, Text } from '@/components/ui';
 import { cancelOccurrence, deleteEvent, fetchEvent } from '@/features/calendar/api';
 import { useCategoryMap, usePeople } from '@/features/calendar/hooks';
 import { useFamily } from '@/features/family/hooks';
 import { formatDay, formatTime } from '@/lib/dates';
 import { qk, queryClient } from '@/lib/query';
+import { confirmAction } from '@/lib/confirm';
 import { supabase } from '@/lib/supabase';
 import { colors, spacing } from '@/theme/tokens';
 
-function confirm(title: string, message: string, onYes: () => void) {
-  if (Platform.OS === 'web') {
-    // eslint-disable-next-line no-alert
-    if (globalThis.confirm?.(`${title}\n\n${message}`)) onYes();
-    return;
-  }
-  Alert.alert(title, message, [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Delete', style: 'destructive', onPress: onYes },
-  ]);
-}
+const confirm = confirmAction;
 
 export default function EventDetail() {
   const { id, at } = useLocalSearchParams<{ id: string; at?: string }>();
@@ -45,7 +36,13 @@ export default function EventDetail() {
   const remove = useMutation({
     mutationFn: async (mode: 'one' | 'all') => {
       if (mode === 'one' && at) await cancelOccurrence(family.id, id, new Date(at));
-      else await deleteEvent(id);
+      else {
+        if (appointment.data?.id) {
+          const { error } = await supabase.from('medical_appointments').update({ deleted_at: new Date().toISOString() }).eq('id', appointment.data.id);
+          if (error) throw error;
+        }
+        await deleteEvent(id);
+      }
     },
     onSuccess: async () => {
       await invalidate();
@@ -165,9 +162,17 @@ export default function EventDetail() {
       <FormError error={remove.error} />
 
       {isHealth ? (
-        appointment.data ? (
-          <Button label="Edit appointment" tone="secondary" onPress={() => router.push({ pathname: '/health/appointment', params: { id: appointment.data?.id } })} />
-        ) : null
+        <Stack gap={spacing.sm}>
+          {appointment.data ? (
+            <Button label="Edit appointment" tone="secondary" onPress={() => router.push({ pathname: '/health/appointment', params: { id: appointment.data?.id } })} />
+          ) : null}
+          <Button
+            label={appointment.data ? 'Delete appointment' : 'Delete event'}
+            tone="danger"
+            loading={remove.isPending}
+            onPress={() => confirm('Delete this appointment?', 'It is removed from the calendar and the child\'s health record.', () => remove.mutate('all'))}
+          />
+        </Stack>
       ) : (
         <Stack gap={spacing.sm}>
           {isRecurring && at ? (

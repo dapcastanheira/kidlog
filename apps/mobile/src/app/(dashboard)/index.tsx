@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { CalendarDays, CloudOff, LayoutGrid, Lock, Image as ImageIcon, X } from 'lucide-react-native';
+import { CalendarDays, CloudOff, LayoutGrid, Lock, Image as ImageIcon, Maximize, Minimize, Moon, Plus, Sun, Users, X } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
@@ -7,10 +7,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { AvatarStack, Button, LoadingState, Text } from '@/components/ui';
 import type { EventOccurrence } from '@/features/calendar/api';
-import { describeOccurrence, useCategoryMap, useOccurrences, usePeople } from '@/features/calendar/hooks';
-import { WeekGrid } from '@/features/calendar/WeekGrid';
+import { describeOccurrence, useCategories, useCategoryMap, useOccurrences, usePeople } from '@/features/calendar/hooks';
 import { useChildren } from '@/features/children/hooks';
 import { fetchOwnDevice, MODE_LABELS, verifyPin, type DashboardMode, type DashboardWidget } from '@/features/dashboard/api';
+import { AddEventSheet } from '@/features/dashboard/AddEventSheet';
+import { CalendarPanel, calendarRange, type CalendarView } from '@/features/dashboard/CalendarPanel';
+import { PeopleBoard } from '@/features/dashboard/PeopleBoard';
+import { useFullscreen } from '@/features/dashboard/useFullscreen';
 import { useDisplayPower } from '@/features/dashboard/useDisplayPower';
 import { ChildrenWidget, EventList, Panel, PhotoWidget, ShoppingWidget, TaskList, wallTheme, type WallTheme } from '@/features/dashboard/widgets';
 import { useFamily } from '@/features/family/hooks';
@@ -21,6 +24,10 @@ import { qk } from '@/lib/query';
 import { useConnection } from '@/lib/realtime';
 import { supabase } from '@/lib/supabase';
 import { colors, radius, spacing, touch, type as typeScale } from '@/theme/tokens';
+
+/** The tablet's own views: the three saved display modes plus the People lists. */
+type DisplayMode = DashboardMode | 'people';
+const DISPLAY_LABELS: Record<DisplayMode, string> = { ...MODE_LABELS, people: 'People' };
 
 function useNow(intervalMs = 15_000) {
   const [now, setNow] = useState(() => new Date());
@@ -36,11 +43,12 @@ export default function Dashboard() {
   const tz = family.timezone;
   const device = useQuery({ queryKey: qk.dashboardConfig(family.id, member.id), queryFn: () => fetchOwnDevice(member.id) });
   const config = device.data?.config ?? null;
-  const { night } = useDisplayPower(config, tz);
+  const { night, toggleNight } = useDisplayPower(config, tz);
   const theme = wallTheme(night);
   const now = useNow();
 
-  const [mode, setMode] = useState<DashboardMode>('overview');
+  const [mode, setMode] = useState<DisplayMode>('overview');
+  const [adding, setAdding] = useState(false);
   useEffect(() => {
     if (config?.mode) setMode(config.mode);
   }, [config?.mode]);
@@ -53,21 +61,46 @@ export default function Dashboard() {
     return { from: weekStart < new Date(dayKey) ? weekStart : new Date(dayKey), to: addDaysIn(new Date(dayKey), 14, tz), weekStart };
   }, [dayKey, tz]);
   const occ = useOccurrences(family.id, range.from, range.to);
+
+  // Calendar Focus: browse weeks or months. null = follow today.
+  const [calView, setCalView] = useState<CalendarView>('week');
+  const [calAnchor, setCalAnchor] = useState<Date | null>(null);
+  const calDay = calAnchor ?? new Date(dayKey);
+  const calRange = useMemo(() => calendarRange(calView, calDay, tz), [calView, calDay.getTime(), tz]);
+  const calIsCurrent = useMemo(() => {
+    const current = calendarRange(calView, new Date(dayKey), tz);
+    return current.from.getTime() === calRange.from.getTime();
+  }, [calView, dayKey, tz, calRange.from]);
+  const calOcc = useOccurrences(family.id, calRange.from, calRange.to);
+  const peopleTo = useMemo(() => addDaysIn(new Date(dayKey), 45, tz), [dayKey, tz]);
+  const peopleOcc = useOccurrences(family.id, new Date(dayKey), peopleTo);
   const tasks = useTasks(family.id);
   const toggleTask = useToggleTask(family.id);
   const shopping = useShopping(family.id);
   const toggleShopping = useToggleShoppingItem(family.id);
   const children = useChildren(family.id);
-  const { byId } = usePeople(family.id);
+  const { people, byId } = usePeople(family.id);
   const categories = useCategoryMap(family.id);
+  const categoryList = useCategories(family.id);
 
   const visibleMembers = config?.visible_member_ids ?? [];
   const visibleChildren = config?.visible_child_ids ?? [];
-  const allOcc = useMemo(() => {
-    const list = occ.data ?? [];
-    if (!visibleMembers.length && !visibleChildren.length) return list;
-    return list.filter((o) => o.event.attendees.length === 0 || o.event.attendees.some((a) => (a.member_id && visibleMembers.includes(a.member_id)) || (a.child_id && visibleChildren.includes(a.child_id))));
-  }, [occ.data, visibleMembers, visibleChildren]);
+  const filterVisible = useCallback(
+    (list: EventOccurrence[]) => {
+      if (!visibleMembers.length && !visibleChildren.length) return list;
+      return list.filter((o) => o.event.attendees.length === 0 || o.event.attendees.some((a) => (a.member_id && visibleMembers.includes(a.member_id)) || (a.child_id && visibleChildren.includes(a.child_id))));
+    },
+    [visibleMembers, visibleChildren],
+  );
+  const allOcc = useMemo(() => filterVisible(occ.data ?? []), [occ.data, filterVisible]);
+  const calendarOcc = useMemo(() => filterVisible(calOcc.data ?? []), [calOcc.data, filterVisible]);
+  const peopleList = useMemo(
+    () =>
+      !visibleMembers.length && !visibleChildren.length
+        ? people
+        : people.filter((p) => (p.kind === 'member' ? visibleMembers.includes(p.id) : visibleChildren.includes(p.id))),
+    [people, visibleMembers, visibleChildren],
+  );
 
   const tomorrow = addDaysIn(todayStart, 1, tz);
   const today = allOcc.filter((o) => o.start < tomorrow && o.end >= todayStart);
@@ -84,16 +117,24 @@ export default function Dashboard() {
   // Screensaver after inactivity.
   const [sleeping, setSleeping] = useState(false);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // After 5 minutes untouched, the calendar returns to the current week.
+  const browseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resetIdle = useCallback(() => {
     setSleeping(false);
     if (idleTimer.current) clearTimeout(idleTimer.current);
     const minutes = config?.screensaver_after_minutes;
     if (minutes) idleTimer.current = setTimeout(() => setSleeping(true), minutes * 60_000);
+    if (browseTimer.current) clearTimeout(browseTimer.current);
+    browseTimer.current = setTimeout(() => {
+      setCalAnchor(null);
+      setCalView('week');
+    }, 5 * 60_000);
   }, [config?.screensaver_after_minutes]);
   useEffect(() => {
     resetIdle();
     return () => {
       if (idleTimer.current) clearTimeout(idleTimer.current);
+      if (browseTimer.current) clearTimeout(browseTimer.current);
     };
   }, [resetIdle]);
 
@@ -159,17 +200,19 @@ export default function Dashboard() {
       case 'week':
         return (
           <View key={w.id} style={[styles.weekPanel, { backgroundColor: theme.surface, flex: 3 }]}>
-            <WeekGrid
-              days={Array.from({ length: 7 }, (_, i) => addDaysIn(range.weekStart, i, tz))}
-              occurrences={privacy ? allOcc.map((o) => ({ ...o, event: { ...o.event, title: 'Busy' }, exception: o.exception ? { ...o.exception, title: null } : undefined })) : allOcc}
-              timeZone={tz}
+            <CalendarPanel
+              view={calView}
+              onView={setCalView}
+              anchor={calDay}
+              onAnchor={setCalAnchor}
+              isCurrent={calIsCurrent}
+              onToday={() => setCalAnchor(null)}
+              occurrences={privacy ? calendarOcc.map((o) => ({ ...o, event: { ...o.event, title: 'Busy' }, exception: o.exception ? { ...o.exception, title: null } : undefined })) : calendarOcc}
+              tz={tz}
               byId={byId}
               categories={categories}
               onPressEvent={setSelected}
-              hourStart={7}
-              hourEnd={21}
-              hourHeight={44}
-              large
+              theme={theme}
               night={night}
             />
           </View>
@@ -179,7 +222,7 @@ export default function Dashboard() {
     }
   };
 
-  const widgets = widgetsFor(mode);
+  const widgets = mode === 'people' ? [] : widgetsFor(mode);
   const [first, ...rest] = widgets;
   const colA = rest.filter((_, i) => i % 2 === 0);
   const colB = rest.filter((_, i) => i % 2 === 1);
@@ -187,17 +230,28 @@ export default function Dashboard() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.canvas }} edges={['top', 'bottom', 'left', 'right']} onTouchStart={resetIdle}>
       <StatusBar hidden />
-      <Header theme={theme} now={now} tz={tz} familyName={family.name} mode={mode} onMode={setMode} onLock={() => setLockOpen(true)} />
+      <Header theme={theme} now={now} tz={tz} familyName={family.name} mode={mode} onMode={setMode} onLock={() => setLockOpen(true)} onAdd={() => setAdding(true)} onToggleNight={toggleNight} />
 
       <View style={styles.body}>
-        {mode === 'calendar' ? (
+        {mode === 'people' ? (
+          <PeopleBoard
+            people={peopleList}
+            occurrences={filterVisible(peopleOcc.data ?? [])}
+            tz={tz}
+            byId={byId}
+            categories={categories}
+            privacy={privacy}
+            onPressEvent={setSelected}
+            theme={theme}
+          />
+        ) : mode === 'calendar' ? (
           <View style={styles.row}>
             {widgets.filter((w) => w.widget_key === 'week').map(renderWidget)}
             <View style={[styles.col, { flex: 1.1 }]}>{widgets.filter((w) => w.widget_key !== 'week').map(renderWidget)}</View>
           </View>
         ) : widgets.length === 0 ? (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={[typeScale.wallBody, { color: theme.muted }]}>No widgets are switched on for {MODE_LABELS[mode]}. Parents can turn them on in Settings.</Text>
+            <Text style={[typeScale.wallBody, { color: theme.muted }]}>No widgets are switched on for {DISPLAY_LABELS[mode]}. Parents can turn them on in Settings.</Text>
           </View>
         ) : (
           <View style={styles.row}>
@@ -208,6 +262,7 @@ export default function Dashboard() {
         )}
       </View>
 
+      <AddEventSheet open={adding} onClose={() => setAdding(false)} familyId={family.id} tz={tz} people={people} categories={categoryList.data ?? []} />
       <EventSheet occ={selected} onClose={() => setSelected(null)} tz={tz} byId={byId} categories={categories} privacy={privacy} />
       <LockSheet open={lockOpen} pinEnabled={Boolean(config?.pin_enabled)} onClose={() => setLockOpen(false)} />
       {sleeping ? <Screensaver now={now} tz={tz} onWake={resetIdle} familyId={family.id} /> : null}
@@ -223,30 +278,38 @@ function Header({
   mode,
   onMode,
   onLock,
+  onAdd,
+  onToggleNight,
 }: {
   theme: WallTheme;
   now: Date;
   tz: string;
   familyName: string;
-  mode: DashboardMode;
-  onMode: (m: DashboardMode) => void;
+  mode: DisplayMode;
+  onMode: (m: DisplayMode) => void;
   onLock: () => void;
+  onAdd: () => void;
+  onToggleNight: () => void;
 }) {
+  const fullscreen = useFullscreen();
   const online = useConnection((s) => s.online);
   const realtime = useConnection((s) => s.realtime);
   const offline = !online || realtime === 'offline';
-  const modes: { key: DashboardMode; label: string; icon: typeof LayoutGrid }[] = [
+  const modes: { key: DisplayMode; label: string; icon: typeof LayoutGrid }[] = [
     { key: 'overview', label: 'Overview', icon: LayoutGrid },
-    { key: 'calendar', label: 'Week', icon: CalendarDays },
+    { key: 'calendar', label: 'Calendar', icon: CalendarDays },
+    { key: 'people', label: 'People', icon: Users },
     { key: 'wall', label: 'Wall', icon: ImageIcon },
   ];
   return (
     <View style={styles.header}>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xl, flex: 1 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xl, flex: 1, minWidth: 0, marginRight: spacing.md }}>
         <Text style={[typeScale.wallClock, { color: theme.text }]}>{formatTime(now, tz)}</Text>
-        <View style={{ paddingBottom: 12 }}>
-          <Text style={[typeScale.wallTitle, { color: theme.text }]}>{formatDay(now, tz, 'EEEE d MMMM')}</Text>
-          <Text style={[typeScale.wallBody, { color: theme.muted }]}>
+        <View style={{ paddingBottom: 12, flexShrink: 1, minWidth: 0 }}>
+          <Text style={[typeScale.wallTitle, { color: theme.text }]} numberOfLines={1}>
+            {formatDay(now, tz, 'EEE d MMM')}
+          </Text>
+          <Text style={[typeScale.wallBody, { color: theme.muted }]} numberOfLines={1}>
             {greeting(tz, now)}, {familyName}
           </Text>
         </View>
@@ -258,6 +321,9 @@ function Header({
             <Text style={[typeScale.wallSmall, { color: colors.text }]}>{online ? 'Reconnecting' : 'Offline'}</Text>
           </View>
         ) : null}
+        <Pressable onPress={onAdd} style={[styles.addBtn, theme.night && { backgroundColor: colors.sage }]} accessibilityRole="button" accessibilityLabel="Add an event">
+          <Plus size={28} color={theme.night ? colors.text : colors.canvas} />
+        </Pressable>
         <View style={[styles.modeBar, { backgroundColor: theme.surface }]}>
           {modes.map((m) => {
             const active = m.key === mode;
@@ -269,7 +335,7 @@ function Header({
                 style={[styles.modeBtn, active && { backgroundColor: colors.sage }]}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
-                accessibilityLabel={MODE_LABELS[m.key]}
+                accessibilityLabel={DISPLAY_LABELS[m.key]}
               >
                 <Icon size={22} color={active ? colors.text : theme.muted} />
                 <Text style={[typeScale.wallSmall, { color: active ? colors.text : theme.muted }]}>{m.label}</Text>
@@ -277,9 +343,25 @@ function Header({
             );
           })}
         </View>
-        <Pressable onLongPress={onLock} delayLongPress={800} style={[styles.lockBtn, { backgroundColor: theme.surface }]} accessibilityLabel="Display settings, press and hold">
-          <Lock size={20} color={theme.muted} />
-        </Pressable>
+        <View style={[styles.tools, { backgroundColor: theme.surface }]}>
+          <Pressable
+            onPress={onToggleNight}
+            style={styles.toolBtn}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: theme.night }}
+            accessibilityLabel={theme.night ? 'Switch to day mode' : 'Switch to night mode'}
+          >
+            {theme.night ? <Sun size={24} color={theme.text} /> : <Moon size={22} color={theme.muted} />}
+          </Pressable>
+          {fullscreen.supported ? (
+            <Pressable onPress={fullscreen.toggle} style={styles.toolBtn} accessibilityRole="button" accessibilityLabel={fullscreen.active ? 'Exit full screen' : 'Full screen'}>
+              {fullscreen.active ? <Minimize size={22} color={theme.muted} /> : <Maximize size={22} color={theme.muted} />}
+            </Pressable>
+          ) : null}
+          <Pressable onLongPress={onLock} delayLongPress={800} style={styles.toolBtn} accessibilityLabel="Display settings, press and hold">
+            <Lock size={20} color={theme.muted} />
+          </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -428,7 +510,10 @@ const styles = StyleSheet.create({
   col: { gap: spacing.lg },
   weekPanel: { borderRadius: radius.xl, padding: spacing.lg },
   modeBar: { flexDirection: 'row', borderRadius: radius.pill, padding: 6, gap: 4 },
-  modeBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, minHeight: touch.wall - 8, borderRadius: radius.pill },
+  modeBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, minHeight: touch.wall - 8, borderRadius: radius.pill },
+  addBtn: { width: touch.wall, height: touch.wall, borderRadius: touch.wall / 2, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  tools: { flexDirection: 'row', borderRadius: radius.pill, padding: 6, gap: 2 },
+  toolBtn: { width: touch.wall - 8, height: touch.wall - 8, borderRadius: (touch.wall - 8) / 2, alignItems: 'center', justifyContent: 'center' },
   lockBtn: { width: touch.wall, height: touch.wall, borderRadius: touch.wall / 2, alignItems: 'center', justifyContent: 'center' },
   offline: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.butter, paddingHorizontal: spacing.lg, height: 48, borderRadius: radius.pill },
   backdrop: { flex: 1, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center' },

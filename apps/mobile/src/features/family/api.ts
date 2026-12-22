@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+import { env } from '@/lib/env';
 import type { Enums, Tables } from '@kidlog/shared';
 import { supabase } from '@/lib/supabase';
 
@@ -89,7 +91,13 @@ export async function revokeInvitation(id: string) {
   must(await supabase.from('family_invitations').update({ revoked_at: new Date().toISOString() }).eq('id', id));
 }
 
-/** Builds the link a parent shares. Opens the app at /invite/<token>. */
+/**
+ * Builds the link a parent shares. In the browser it points at this site;
+ * in the app it uses the public web address when one is configured (so the
+ * link works for anyone), otherwise the app's own kidlog:// scheme.
+ */
 export function invitationLink(token: string): string {
-  return `kidlog://invite/${token}`;
+  const base =
+    Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : env.webUrl;
+  return base ? `${base}/invite/${token}` : `kidlog://invite/${token}`;
 }

@@ -116,13 +116,13 @@ export default function Onboarding() {
         <Stack gap={spacing.lg}>
           <Card tone="muted">
             <Text variant="small" color={colors.textMuted}>
-              Ask the parent who set up KIDLOG to open Settings, then "Invite a parent", and send you the link. Opening the link on
-              this phone brings you straight here, or paste it below.
+              Ask the parent who set up KIDLOG to open Settings, then "Invite a parent", and send you the link. Opening the link brings
+              you straight here, or paste it below.
             </Text>
           </Card>
           <TextField
             label="Invite link"
-            placeholder="kidlog://invite/…"
+            placeholder="Paste the invite link"
             value={inviteText}
             onChangeText={setInviteText}
             autoCapitalize="none"

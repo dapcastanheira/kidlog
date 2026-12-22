@@ -1,0 +1,11 @@
+{
+  "name": "kidlog-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "flow": "node flow.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}

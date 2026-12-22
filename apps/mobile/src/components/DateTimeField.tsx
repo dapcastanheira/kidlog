@@ -1,14 +1,15 @@
 import { addMonths, endOfMonth, startOfMonth } from 'date-fns';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { addDaysIn, atLocalTime, formatDay, formatTime, inZone, relativeDayLabel, sameDayIn, startOfDayIn, startOfWeekIn } from '@/lib/dates';
-import { colors, radius, spacing } from '@/theme/tokens';
+import { colors, radius, spacing, type as typeScale } from '@/theme/tokens';
 import { IconButton, Row, Text } from './ui';
 
 /**
  * Cross-platform date + time picker built for speed: one tap for the day,
- * one tap for the time. Times are in the family's time zone.
+ * one tap for the time. The time can also be typed (e.g. 1840 or 18:40).
+ * Times are in the family's time zone.
  */
 export function DateTimeField({
   label,
@@ -44,14 +45,14 @@ export function DateTimeField({
           </Text>
         </Pressable>
         {showTime ? (
-          <Pressable
-            onPress={() => setOpen(open === 'time' ? null : 'time')}
-            style={[styles.field, { width: 110 }, open === 'time' && styles.fieldActive]}
-            accessibilityRole="button"
-            accessibilityLabel={`${label} time, ${formatTime(value, timeZone)}`}
-          >
-            <Text variant="bodyStrong">{formatTime(value, timeZone)}</Text>
-          </Pressable>
+          <TimeInput
+            label={label}
+            value={value}
+            timeZone={timeZone}
+            active={open === 'time'}
+            onFocus={() => setOpen('time')}
+            onChange={(h, m) => onChange(atLocalTime(value, h, m, timeZone))}
+          />
         ) : null}
       </Row>
       {open === 'date' ? (
@@ -75,6 +76,82 @@ export function DateTimeField({
         />
       ) : null}
     </View>
+  );
+}
+
+/** "1840" -> "18:40", "184" -> "18:4", "9" -> "9". */
+function formatTyped(digits: string) {
+  return digits.length <= 2 ? digits : `${digits.slice(0, digits.length - 2)}:${digits.slice(-2)}`;
+}
+
+/** Reads a typed time: "9", "09", "930", "0930", "9:30", "18.40". Null if not a valid time. */
+export function parseTypedTime(text: string): [number, number] | null {
+  const digits = text.replace(/\D/g, '');
+  if (!digits || digits.length > 4) return null;
+  const h = digits.length <= 2 ? Number(digits) : Number(digits.slice(0, digits.length - 2));
+  const m = digits.length <= 2 ? 0 : Number(digits.slice(-2));
+  if (h > 23 || m > 59) return null;
+  return [h, m];
+}
+
+function TimeInput({
+  label,
+  value,
+  timeZone,
+  active,
+  onFocus,
+  onChange,
+}: {
+  label: string;
+  value: Date;
+  timeZone: string;
+  active: boolean;
+  onFocus: () => void;
+  onChange: (h: number, m: number) => void;
+}) {
+  const shown = formatTime(value, timeZone);
+  const [text, setText] = useState(shown);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focused.current) setText(shown);
+  }, [shown]);
+
+  return (
+    <TextInput
+      value={text}
+      onFocus={() => {
+        focused.current = true;
+        setText('');
+        onFocus();
+      }}
+      onChangeText={(t) => {
+        const digits = t.replace(/\D/g, '').slice(0, 4);
+        setText(formatTyped(digits));
+        if (digits.length === 4) {
+          const parsed = parseTypedTime(digits);
+          if (parsed) onChange(parsed[0], parsed[1]);
+        }
+      }}
+      onBlur={() => {
+        focused.current = false;
+        const parsed = text ? parseTypedTime(text) : null;
+        if (parsed) {
+          onChange(parsed[0], parsed[1]);
+          setText(`${String(parsed[0]).padStart(2, '0')}:${String(parsed[1]).padStart(2, '0')}`);
+        } else {
+          setText(shown);
+        }
+      }}
+      placeholder={shown}
+      placeholderTextColor={colors.textFaint}
+      keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'number-pad'}
+      inputMode="numeric"
+      returnKeyType="done"
+      selectTextOnFocus
+      maxLength={5}
+      style={[styles.field, styles.timeInput, active && styles.fieldActive]}
+      accessibilityLabel={`${label} time, ${shown}. Type a time or pick one below`}
+    />
   );
 }
 
@@ -163,5 +240,6 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 3 },
   dayDot: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  timeInput: { width: 110, ...typeScale.bodyStrong, color: colors.text, textAlign: 'center' },
   slot: { width: 68, height: 40, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' },
 });

@@ -59,6 +59,7 @@ export const qk = {
   milestones: (familyId: string, childId: string) => ['family', familyId, 'milestones', childId] as const,
   shopping: (familyId: string) => ['family', familyId, 'shopping'] as const,
   invitations: (familyId: string) => ['family', familyId, 'invitations'] as const,
+  notificationPrefs: (familyId: string) => ['family', familyId, 'notification-prefs'] as const,
   dashboardDevices: (familyId: string) => ['family', familyId, 'dashboard-devices'] as const,
   dashboardConfig: (familyId: string, deviceId: string) => ['family', familyId, 'dashboard-config', deviceId] as const,
 };

@@ -5,7 +5,8 @@ import { RefreshControl, StyleSheet, View } from 'react-native';
 import { Avatar, Card, EmptyState, ErrorState, LoadingState, OfflineBanner, Row, Screen, SectionHeader, Stack, Text } from '@/components/ui';
 import { EventCard } from '@/features/calendar/EventCard';
 import { useCategoryMap, useOccurrences, usePeople } from '@/features/calendar/hooks';
-import { useFamily } from '@/features/family/hooks';
+import { isParentRole, useFamily } from '@/features/family/hooks';
+import { PushPrompt } from '@/features/notifications/PushPrompt';
 import { taskBucket } from '@/features/tasks/api';
 import { useTasks, useToggleTask } from '@/features/tasks/hooks';
 import { TaskItem } from '@/features/tasks/TaskItem';
@@ -69,6 +70,7 @@ export default function Home() {
       </Row>
 
       <OfflineBanner />
+      {isParentRole(member.role) ? <PushPrompt /> : null}
 
       <Row gap={spacing.sm}>
         <Stat icon={<CalendarDays size={18} color={colors.text} />} value={today.length} label="Today" tone={colors.skyTint} />

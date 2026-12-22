@@ -6,9 +6,12 @@
  */
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+/** Public address of the web app, e.g. https://kidlog.netlify.app. Optional. */
+const webUrl = process.env.EXPO_PUBLIC_WEB_URL;
 
 export const env = {
   supabaseUrl: url ?? '',
   supabaseKey: key ?? '',
+  webUrl: webUrl?.replace(/\/$/, '') ?? '',
   isConfigured: Boolean(url && key),
 } as const;

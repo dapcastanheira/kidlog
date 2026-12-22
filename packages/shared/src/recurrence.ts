@@ -1,5 +1,15 @@
 import { TZDate } from '@date-fns/tz';
-import { RRule } from 'rrule';
+import * as rruleModule from 'rrule';
+
+// rrule's main entry is CommonJS. Metro, Vite and Node expose its named
+// exports, but Deno (Edge Functions) only exposes them on `default`.
+type RRuleModule = typeof rruleModule;
+const rrule: RRuleModule =
+  (rruleModule as RRuleModule & { default?: RRuleModule }).default?.RRule
+    ? (rruleModule as RRuleModule & { default: RRuleModule }).default
+    : rruleModule;
+const RRule = rrule.RRule;
+type RRule = InstanceType<typeof RRule>;
 
 /**
  * Recurrence expansion that is correct across daylight-saving changes.

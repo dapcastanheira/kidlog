@@ -33,7 +33,7 @@
       "expo-font",
       ["expo-splash-screen", { "backgroundColor": "#F7F6F1", "image": "./assets/splash-icon.png", "imageWidth": 160 }],
       "expo-localization",
-      ["expo-notifications", { "color": "#A9BDAA" }],
+      ["expo-notifications", { "color": "#A9BDAA", "defaultChannel": "reminders" }],
       ["expo-screen-orientation", { "initialOrientation": "DEFAULT" }]
     ],
     "experiments": {

@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { signUpSchema } from '@kidlog/shared';
 import { useMutation } from '@tanstack/react-query';
@@ -23,7 +24,13 @@ export default function SignUp() {
       const { data, error } = await supabase.auth.signUp({
         email: v.email.trim(),
         password: v.password,
-        options: { data: { display_name: v.displayName.trim() } },
+        options: {
+          data: { display_name: v.displayName.trim() },
+          // In the browser, the confirmation link (if enabled) returns to this site.
+          ...(Platform.OS === 'web' && typeof window !== 'undefined'
+            ? { emailRedirectTo: window.location.origin }
+            : {}),
+        },
       });
       if (error) throw error;
       // When email confirmation is on, there is no session until the link is opened.

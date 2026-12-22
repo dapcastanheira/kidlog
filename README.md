@@ -15,8 +15,9 @@ A calm family organiser for two parents and an always-on kitchen tablet.
 - Medical appointments and vaccinations. The shared calendar only shows "Doctor appointment · Lea"; details stay parents-only.
 - Tablet pairing with a 6-digit code. The tablet gets a limited "dashboard" role with no access to health details.
 - Realtime sync across both phones and the tablet, plus offline caching and an offline indicator.
+- Push notifications: event, health and task reminders (DST-safe, including repeating events), partner updates, quiet hours and per-person preferences.
 
-Next milestones: push notifications, photo uploads, GDPR export and family deletion in the UI, recurring task regeneration, store builds.
+Next milestones: photo uploads, GDPR export and family deletion in the UI, recurring task regeneration, store builds.
 
 ## Layout
 
