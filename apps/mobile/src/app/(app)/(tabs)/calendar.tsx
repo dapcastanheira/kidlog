@@ -6,12 +6,19 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar, Chip, EmptyState, ErrorState, IconButton, LoadingState, OfflineBanner, Row, Segmented, Stack, Text } from '@/components/ui';
 import type { EventOccurrence } from '@/features/calendar/api';
+import { DayCards } from '@/features/calendar/DayCards';
 import { EventCard } from '@/features/calendar/EventCard';
 import { useCategories, useCategoryMap, useOccurrences, usePeople } from '@/features/calendar/hooks';
 import { WeekGrid } from '@/features/calendar/WeekGrid';
 import { useFamily } from '@/features/family/hooks';
 import { addDaysIn, formatDay, inZone, relativeDayLabel, sameDayIn, startOfDayIn, startOfWeekIn } from '@/lib/dates';
+import { useCalendarStore, type CalendarLayout } from '@/stores/calendar';
 import { colors, radius, spacing } from '@/theme/tokens';
+
+const LAYOUTS: { value: CalendarLayout; label: string }[] = [
+  { value: 'grid', label: 'Grid' },
+  { value: 'cards', label: 'Cards' },
+];
 
 type View_ = 'day' | 'week' | 'month' | 'agenda';
 
@@ -22,6 +29,9 @@ export default function CalendarScreen() {
   const [anchor, setAnchor] = useState(() => startOfDayIn(new Date(), tz));
   const [personFilter, setPersonFilter] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+
+  const { layout, setLayout } = useCalendarStore();
+  const hasLayouts = view === 'week' || view === 'day';
 
   const range = useMemo(() => {
     if (view === 'day') return { from: anchor, to: addDaysIn(anchor, 1, tz) };
@@ -37,6 +47,11 @@ export default function CalendarScreen() {
     }
     return { from: anchor, to: addDaysIn(anchor, 30, tz) };
   }, [view, anchor, tz]);
+
+  const gridDays = useMemo(
+    () => (view === 'week' ? Array.from({ length: 7 }, (_, i) => addDaysIn(range.from, i, tz)) : [anchor]),
+    [view, range.from, anchor, tz],
+  );
 
   const occ = useOccurrences(family.id, range.from, range.to);
   const { people, byId } = usePeople(family.id);
@@ -95,29 +110,36 @@ export default function CalendarScreen() {
             { value: 'agenda', label: 'Agenda' },
           ]}
         />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-          <Chip label="Everyone" selected={!personFilter} onPress={() => setPersonFilter(null)} />
-          {people.map((p) => (
-            <Chip
-              key={p.id}
-              label={p.name}
-              selected={personFilter === p.id}
-              color={p.color}
-              onPress={() => setPersonFilter(personFilter === p.id ? null : p.id)}
-              leading={<Avatar name={p.name} color={p.color} size={18} />}
-            />
-          ))}
-          <View style={{ width: 1, backgroundColor: colors.border, marginHorizontal: spacing.xs }} />
-          {(categories.data ?? []).map((c) => (
-            <Chip
-              key={c.id}
-              label={c.name}
-              selected={categoryFilter === c.id}
-              color={c.color}
-              onPress={() => setCategoryFilter(categoryFilter === c.id ? null : c.id)}
-            />
-          ))}
-        </ScrollView>
+        <Row gap={spacing.md}>
+          {hasLayouts ? (
+            <View style={{ width: 124 }}>
+              <Segmented value={layout} onChange={setLayout} options={LAYOUTS} />
+            </View>
+          ) : null}
+          <ScrollView style={{ flex: 1 }} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
+            <Chip label="Everyone" selected={!personFilter} onPress={() => setPersonFilter(null)} />
+            {people.map((p) => (
+              <Chip
+                key={p.id}
+                label={p.name}
+                selected={personFilter === p.id}
+                color={p.color}
+                onPress={() => setPersonFilter(personFilter === p.id ? null : p.id)}
+                leading={<Avatar name={p.name} color={p.color} size={18} />}
+              />
+            ))}
+            <View style={{ width: 1, backgroundColor: colors.border, marginHorizontal: spacing.xs }} />
+            {(categories.data ?? []).map((c) => (
+              <Chip
+                key={c.id}
+                label={c.name}
+                selected={categoryFilter === c.id}
+                color={c.color}
+                onPress={() => setCategoryFilter(categoryFilter === c.id ? null : c.id)}
+              />
+            ))}
+          </ScrollView>
+        </Row>
         <OfflineBanner />
       </View>
 
@@ -125,19 +147,21 @@ export default function CalendarScreen() {
         <LoadingState />
       ) : occ.error && !occ.data ? (
         <ErrorState error={occ.error} onRetry={() => occ.refetch()} />
-      ) : view === 'week' || view === 'day' ? (
+      ) : hasLayouts ? (
         <View style={{ flex: 1, paddingHorizontal: spacing.md }}>
-          <WeekGrid
-            days={view === 'week' ? Array.from({ length: 7 }, (_, i) => addDaysIn(range.from, i, tz)) : [anchor]}
-            occurrences={filtered}
-            timeZone={tz}
-            byId={byId}
-            categories={categoryMap}
-            onPressEvent={open}
-            hourHeight={view === 'day' ? 64 : 48}
-            hourStart={6}
-            hourEnd={22}
-          />
+          {layout === 'cards' ? (
+            <DayCards days={gridDays} occurrences={filtered} timeZone={tz} byId={byId} categories={categoryMap} onPressEvent={open} />
+          ) : (
+            <WeekGrid
+              days={gridDays}
+              occurrences={filtered}
+              timeZone={tz}
+              byId={byId}
+              categories={categoryMap}
+              onPressEvent={open}
+              hourHeight={view === 'day' ? 64 : 48}
+            />
+          )}
         </View>
       ) : view === 'month' ? (
         <MonthView
