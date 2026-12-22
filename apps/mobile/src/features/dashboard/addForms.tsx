@@ -1,24 +1,25 @@
-import { rruleFromFrequency } from '@kidlog/shared';
+import { rruleFromFrequency, type RecurrenceFrequency } from '@kidlog/shared';
 import { useMutation } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { DateTimeField } from '@/components/DateTimeField';
 import { Avatar, Chip, EmptyState, FieldLabel, Row, Stack, SwitchRow, Text, TextField } from '@/components/ui';
+import { recurrenceFromRrule, type EventOccurrence } from '@/features/calendar/api';
 import type { Person } from '@/features/calendar/hooks';
 import { useTaskCategories } from '@/features/tasks/hooks';
-import { addDaysIn, atLocalTime, formatDay, nextHalfHour } from '@/lib/dates';
+import { addDaysIn, atLocalTime, formatDay, nextHalfHour, sameDayIn } from '@/lib/dates';
 import { qk, queryClient } from '@/lib/query';
 import { supabase } from '@/lib/supabase';
 import { colors, spacing } from '@/theme/tokens';
 import { AddFormFrame, type AddFormProps } from './AddFormFrame';
 
-/** Saves through one of the tablet's create-only RPCs, refreshes the display and closes the sheet. */
-function useAdd({ familyId, onDone }: AddFormProps, create: () => Promise<{ error: unknown }>) {
+/** Saves through one of the tablet's RPCs, refreshes the display and closes the sheet. */
+export function useDisplaySave({ familyId, onDone }: Pick<AddFormProps, 'familyId' | 'onDone'>, save: () => Promise<{ error: unknown }>) {
   return useMutation({
     // A retry after a lost reply would add the same thing twice.
     retry: false,
     mutationFn: async () => {
-      const { error } = await create();
+      const { error } = await save();
       if (error) throw error;
     },
     onSuccess: async () => {
@@ -72,17 +73,35 @@ function StartEnd({ start, end, tz, showTime = true, onChange }: { start: Date; 
   );
 }
 
-export function AddEventForm(props: AddFormProps) {
-  const { tz, people, categories } = props;
-  const [title, setTitle] = useState('');
-  const [start, setStart] = useState(() => nextHalfHour(tz));
-  const [end, setEnd] = useState(() => new Date(nextHalfHour(tz).getTime() + 3_600_000));
-  const [allDay, setAllDay] = useState(false);
-  const [who, setWho] = useState<string[]>([]);
-  const [categoryId, setCategoryId] = useState<string | null>(null);
-  const [weekly, setWeekly] = useState(false);
+const EVENT_REPEATS: { value: RecurrenceFrequency; label: string }[] = [
+  { value: 'none', label: 'Never' },
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekdays', label: 'Weekdays' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'monthly', label: 'Monthly' },
+  { value: 'yearly', label: 'Yearly' },
+];
 
-  const save = useAdd(props, async () => {
+export function AddEventForm(props: AddFormProps) {
+  return <EventForm {...props} />;
+}
+
+/** New event, or with `edit` an existing one: the whole event, or one date of a repeating event. */
+export function EventForm({ edit, ...props }: AddFormProps & { edit?: { occ: EventOccurrence; scope: 'series' | 'occurrence' } }) {
+  const { tz, people, categories } = props;
+  const event = edit?.occ.event;
+  const oneDate = edit?.scope === 'occurrence';
+  const [title, setTitle] = useState((oneDate ? edit?.occ.exception?.title : null) ?? event?.title ?? '');
+  const [start, setStart] = useState(() => (oneDate && edit ? edit.occ.start : event ? new Date(event.starts_at) : nextHalfHour(tz)));
+  const [end, setEnd] = useState(() => (oneDate && edit ? edit.occ.end : event ? new Date(event.ends_at) : new Date(nextHalfHour(tz).getTime() + 3_600_000)));
+  const [allDay, setAllDay] = useState(event?.all_day ?? false);
+  const [who, setWho] = useState<string[]>(() => event?.attendees.map((a) => (a.member_id ?? a.child_id) as string) ?? []);
+  const [categoryId, setCategoryId] = useState<string | null>(event?.category_id ?? null);
+  const [location, setLocation] = useState(event?.location ?? '');
+  const originalRepeat = recurrenceFromRrule(event?.rrule ?? null);
+  const [repeat, setRepeat] = useState<RecurrenceFrequency>(originalRepeat);
+
+  const save = useDisplaySave(props, async () => {
     if (!title.trim()) throw new Error('Give the event a name');
     let s = start;
     let e = end;
@@ -91,28 +110,36 @@ export function AddEventForm(props: AddFormProps) {
       e = new Date(atLocalTime(end, 0, 0, tz).getTime() + 86_400_000 - 1000);
     }
     if (e < s) throw new Error('The end must be after the start');
+    const times = { p_title: title.trim(), p_starts_at: s.toISOString(), p_ends_at: e.toISOString() };
+    if (event && edit && oneDate) {
+      return supabase.rpc('dashboard_update_occurrence', { p_event_id: event.id, p_original_start: edit.occ.originalStart.toISOString(), ...times });
+    }
     const byId = new Map(people.map((p) => [p.id, p]));
-    return supabase.rpc('dashboard_create_event', {
-      p_title: title.trim(),
-      p_starts_at: s.toISOString(),
-      p_ends_at: e.toISOString(),
+    const fields = {
+      ...times,
       p_all_day: allDay,
       p_category_id: categoryId ?? undefined,
       p_member_ids: who.filter((id) => byId.get(id)?.kind === 'member'),
       p_child_ids: who.filter((id) => byId.get(id)?.kind === 'child'),
-      p_rrule: weekly ? (rruleFromFrequency('weekly', s, tz) ?? undefined) : undefined,
-    });
+      p_rrule: rruleFromFrequency(repeat, s, tz) ?? undefined,
+    };
+    if (!event) return supabase.rpc('dashboard_create_event', fields);
+    // An untouched repeat is kept as it was, in case it says more than this form can show.
+    if (event.rrule && repeat === originalRepeat && sameDayIn(s, new Date(event.starts_at), tz)) fields.p_rrule = event.rrule;
+    return supabase.rpc('dashboard_update_event', { p_event_id: event.id, p_location: optional(location), ...fields });
   });
 
   return (
-    <AddFormFrame title="New event" onSave={() => save.mutate()} saving={save.isPending} error={save.error}>
+    <AddFormFrame title={!edit ? 'New event' : oneDate ? 'Edit this date' : event?.rrule ? 'Edit all dates' : 'Edit event'} onSave={() => save.mutate()} saving={save.isPending} error={save.error}>
       <TextField placeholder="What's happening?" value={title} onChangeText={setTitle} style={styles.title} maxLength={140} returnKeyType="done" />
-      <Field label="Who is it for?">
-        {people.map((p) => (
-          <PersonChip key={p.id} person={p} selected={who.includes(p.id)} onPress={() => setWho(who.includes(p.id) ? who.filter((x) => x !== p.id) : [...who, p.id])} />
-        ))}
-      </Field>
-      <SwitchRow label="All day" value={allDay} onChange={setAllDay} />
+      {oneDate ? null : (
+        <Field label="Who is it for?">
+          {people.map((p) => (
+            <PersonChip key={p.id} person={p} selected={who.includes(p.id)} onPress={() => setWho(who.includes(p.id) ? who.filter((x) => x !== p.id) : [...who, p.id])} />
+          ))}
+        </Field>
+      )}
+      {oneDate ? null : <SwitchRow label="All day" value={allDay} onChange={setAllDay} />}
       <StartEnd
         start={start}
         end={end}
@@ -123,14 +150,53 @@ export function AddEventForm(props: AddFormProps) {
           setEnd(e);
         }}
       />
-      <Field label="Category">
-        {categories
-          .filter((c) => !c.is_health)
-          .map((c) => (
-            <Chip key={c.id} label={c.name} color={c.color} selected={categoryId === c.id} onPress={() => setCategoryId(categoryId === c.id ? null : c.id)} />
-          ))}
-      </Field>
-      <SwitchRow label="Repeat every week" value={weekly} onChange={setWeekly} />
+      {oneDate ? (
+        <Note>Only this date changes. The other dates stay the same.</Note>
+      ) : (
+        <Field label="Category">
+          {categories
+            .filter((c) => !c.is_health)
+            .map((c) => (
+              <Chip key={c.id} label={c.name} color={c.color} selected={categoryId === c.id} onPress={() => setCategoryId(categoryId === c.id ? null : c.id)} />
+            ))}
+        </Field>
+      )}
+      {!edit ? <SwitchRow label="Repeat every week" value={repeat === 'weekly'} onChange={(on) => setRepeat(on ? 'weekly' : 'none')} /> : null}
+      {edit && !oneDate ? (
+        <>
+          <Field label="Repeats">
+            {EVENT_REPEATS.map((r) => (
+              <Chip key={r.value} label={r.label} selected={repeat === r.value} onPress={() => setRepeat(r.value)} />
+            ))}
+          </Field>
+          <TextField label="Location" placeholder="Optional" value={location} onChangeText={setLocation} maxLength={300} />
+          <Note>Notes and reminders stay as they are. Change those on a parent's phone.</Note>
+        </>
+      ) : null}
+    </AddFormFrame>
+  );
+}
+
+/** The display can't read an appointment's details, so it only offers the time. */
+export function MoveAppointmentForm({ occ, ...props }: AddFormProps & { occ: EventOccurrence }) {
+  const [start, setStart] = useState(occ.start);
+  const [end, setEnd] = useState(occ.end);
+  const save = useDisplaySave(props, async () => {
+    if (end < start) throw new Error('The end must be after the start');
+    return supabase.rpc('dashboard_move_appointment', { p_event_id: occ.event.id, p_starts_at: start.toISOString(), p_ends_at: end.toISOString() });
+  });
+  return (
+    <AddFormFrame title="Change appointment time" onSave={() => save.mutate()} saving={save.isPending} error={save.error}>
+      <StartEnd
+        start={start}
+        end={end}
+        tz={props.tz}
+        onChange={(s, e) => {
+          setStart(s);
+          setEnd(e);
+        }}
+      />
+      <Note>Doctor, address and notes are private. Change those on a parent's phone.</Note>
     </AddFormFrame>
   );
 }
@@ -161,7 +227,7 @@ export function AddTaskForm(props: AddFormProps) {
   const [childId, setChildId] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
 
-  const save = useAdd(props, async () => {
+  const save = useDisplaySave(props, async () => {
     if (!title.trim()) throw new Error('Give the task a name');
     return supabase.rpc('dashboard_create_task', {
       p_title: title.trim(),
@@ -263,7 +329,7 @@ export function AddAppointmentForm(props: AddFormProps) {
   const [reason, setReason] = useState('');
   const [notes, setNotes] = useState('');
 
-  const save = useAdd(props, async () => {
+  const save = useDisplaySave(props, async () => {
     if (!child.childId) throw new Error('Choose which child the appointment is for');
     if (end < start) throw new Error('The end must be after the start');
     return supabase.rpc('dashboard_create_appointment', {
@@ -319,7 +385,7 @@ export function AddVaccinationForm(props: AddFormProps) {
   const [notes, setNotes] = useState('');
   const isoDay = (d: Date | null) => (d ? formatDay(d, tz, 'yyyy-MM-dd') : undefined);
 
-  const save = useAdd(props, async () => {
+  const save = useDisplaySave(props, async () => {
     if (!child.childId) throw new Error('Choose which child this is for');
     if (!name.trim()) throw new Error('Enter the vaccine name');
     if (!given && !nextDue) throw new Error('Add the date given or the next due date');

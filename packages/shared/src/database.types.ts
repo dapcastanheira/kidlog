@@ -910,8 +910,20 @@ isOneToOne: true
 "dashboard_create_vaccination":
 { Args: { "p_child_id": string; "p_vaccine_name": string; "p_dose_number"?: number; "p_administered_on"?: string; "p_next_due_on"?: string; "p_provider_name"?: string; "p_notes"?: string; "p_create_reminder"?: boolean }; Returns: undefined
                            },
+"dashboard_delete_event":
+{ Args: { "p_event_id": string; "p_original_start"?: string }; Returns: undefined
+                           },
 "dashboard_heartbeat":
 { Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"dashboard_move_appointment":
+{ Args: { "p_event_id": string; "p_starts_at": string; "p_ends_at": string }; Returns: undefined
+                           },
+"dashboard_update_event":
+{ Args: { "p_event_id": string; "p_title": string; "p_starts_at": string; "p_ends_at": string; "p_all_day"?: boolean; "p_category_id"?: string; "p_location"?: string; "p_member_ids"?: string[]; "p_child_ids"?: string[]; "p_rrule"?: string }; Returns: undefined
+                           },
+"dashboard_update_occurrence":
+{ Args: { "p_event_id": string; "p_original_start": string; "p_title": string; "p_starts_at": string; "p_ends_at": string }; Returns: undefined
                            },
 "delete_family":
 { Args: { "p_family_id": string }; Returns: undefined
