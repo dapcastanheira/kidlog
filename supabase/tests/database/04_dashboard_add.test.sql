@@ -1,7 +1,7 @@
 -- What the paired tablet may add, and what it still cannot read.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(22);
+select plan(24);
 
 create or replace function pg_temp.make_user(p_id uuid, p_email text, p_anon boolean default false)
 returns void language sql as $$
@@ -40,9 +40,11 @@ select pg_temp.act_as('11111111-1111-1111-1111-111111111111', 'dad@example.com')
 insert into ids select 'family', public.create_family('The Silvas', 'Europe/Lisbon', 'Daniel', '#C9DDED')::text;
 insert into ids select 'dad', id::text from public.family_members where user_id = auth.uid();
 insert into ids select 'category', id::text from public.task_categories where key = 'household';
+with c as (insert into public.children (family_id, first_name) values (pg_temp.id('family'), 'Lea') returning id)
+insert into ids select 'child', id::text from c;
 insert into ids select 'code', code from public.create_pairing_code(pg_temp.id('family'));
 
-select throws_ok($$ select public.dashboard_create_child('Eva', '#F2C9B8') $$, '42501', null,
+select throws_ok($$ select public.dashboard_create_shopping_item('Milk') $$, '42501', null,
   'A parent account cannot use the tablet functions');
 
 select pg_temp.act_as('44444444-4444-4444-4444-444444444444', null, true);
@@ -50,11 +52,13 @@ select throws_ok($$ select public.dashboard_create_task('Too early') $$, '42501'
   'An unpaired device cannot add anything');
 select public.redeem_pairing_code((select v from ids where k = 'code'));
 
--- Child
-select lives_ok($$ select public.dashboard_create_child(' Lea ', '#F2C9B8', null, '2022-03-14') $$, 'Tablet can add a child');
-insert into ids select 'child', id::text from public.children where first_name = 'Lea';
-select is((select family_id from public.children where id = pg_temp.id('child')), pg_temp.id('family'),
-  'The child lands in the tablet''s own family');
+-- Shopping list
+select lives_ok($$ select public.dashboard_create_shopping_item(' Milk ') $$, 'Tablet can add a shopping item');
+select is((select title from public.shopping_items where family_id = pg_temp.id('family')), 'Milk',
+  'The item lands on the tablet''s own family list');
+select throws_ok($$ select public.dashboard_create_shopping_item('  ') $$, '23514', null, 'An empty item is refused');
+select throws_ok($$ insert into public.children (family_id, first_name) values (pg_temp.id('family'), 'Eva') $$, '42501', null,
+  'Tablet cannot add a child');
 
 -- Task
 select lives_ok($$ select public.dashboard_create_task('Buy nappies', null, pg_temp.id('category'), pg_temp.id('child'),
@@ -96,7 +100,7 @@ select isnt((select reminder_event_id from public.vaccinations), null, 'The vacc
 select public.revoke_dashboard_device((select id from public.dashboard_devices));
 select pg_temp.act_as('44444444-4444-4444-4444-444444444444', null, true);
 select throws_ok($$ select public.dashboard_create_task('After unpairing') $$, '42501', null, 'An unpaired tablet can no longer add tasks');
-select throws_ok($$ select public.dashboard_create_child('Eva', '#F2C9B8') $$, '42501', null, 'An unpaired tablet can no longer add children');
+select throws_ok($$ select public.dashboard_create_shopping_item('Milk') $$, '42501', null, 'An unpaired tablet can no longer add shopping items');
 
 select set_config('role', 'postgres', true);
 select * from finish();

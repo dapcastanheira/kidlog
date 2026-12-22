@@ -22,7 +22,7 @@ Everything belongs to a family. `family_members.role` is one of `admin`, `parent
 - Parents read and write family data.
 - Health tables (`medical_appointments`, `vaccinations`, `health_records`, `healthcare_providers`) are parents-only.
 - Health events on the shared calendar are scrubbed by trigger: generic title, no location or description.
-- The tablet signs in anonymously and redeems a pairing code to become a `dashboard` member. It can read non-health data and tick tasks or shopping items only through RPCs. It can also add events, tasks, doctor appointments, vaccinations and children through the create-only `dashboard_create_*` RPCs; medical details typed there are readable by parents only.
+- The tablet signs in anonymously and redeems a pairing code to become a `dashboard` member. It can read non-health data and tick tasks or shopping items only through RPCs. It can also add events, tasks, doctor appointments, vaccinations and shopping items through the create-only `dashboard_create_*` RPCs; medical details typed there are readable by parents only.
 
 ## Recurrence
 

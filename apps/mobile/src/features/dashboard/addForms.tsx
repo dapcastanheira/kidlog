@@ -1,9 +1,9 @@
-import { childSchema, memberColorChoices, rruleFromFrequency } from '@kidlog/shared';
+import { rruleFromFrequency } from '@kidlog/shared';
 import { useMutation } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { DateTimeField } from '@/components/DateTimeField';
-import { Avatar, Chip, ColorPicker, EmptyState, FieldLabel, Row, Stack, SwitchRow, Text, TextField } from '@/components/ui';
+import { Avatar, Chip, EmptyState, FieldLabel, Row, Stack, SwitchRow, Text, TextField } from '@/components/ui';
 import type { Person } from '@/features/calendar/hooks';
 import { useTaskCategories } from '@/features/tasks/hooks';
 import { addDaysIn, atLocalTime, formatDay, nextHalfHour } from '@/lib/dates';
@@ -244,16 +244,16 @@ function useChildChoice(people: Person[]) {
   return { childId, field, none: children.length === 0 };
 }
 
-function NoChildYet({ title, message, onAddChild }: { title: string; message: string; onAddChild: () => void }) {
+function NoChildYet({ title, onDone }: { title: string; onDone: () => void }) {
   return (
-    <AddFormFrame title={title} saveLabel="Add a child" onSave={onAddChild}>
-      <EmptyState title="Add a child first" message={message} />
+    <AddFormFrame title={title} saveLabel="Close" onSave={onDone}>
+      <EmptyState title="No child added yet" message="Add your child from a parent's phone first." />
     </AddFormFrame>
   );
 }
 
 export function AddAppointmentForm(props: AddFormProps) {
-  const { tz, people, onAddChild } = props;
+  const { tz, people } = props;
   const child = useChildChoice(people);
   const [start, setStart] = useState(() => nextHalfHour(tz));
   const [end, setEnd] = useState(() => new Date(nextHalfHour(tz).getTime() + 30 * 60_000));
@@ -278,7 +278,7 @@ export function AddAppointmentForm(props: AddFormProps) {
     });
   });
 
-  if (child.none) return <NoChildYet title="Doctor appointment" message="Appointments belong to a child's profile." onAddChild={onAddChild} />;
+  if (child.none) return <NoChildYet title="Doctor appointment" onDone={props.onDone} />;
   return (
     <AddFormFrame title="Doctor appointment" onSave={() => save.mutate()} saving={save.isPending} error={save.error}>
       {child.field}
@@ -306,7 +306,7 @@ export function AddAppointmentForm(props: AddFormProps) {
 }
 
 export function AddVaccinationForm(props: AddFormProps) {
-  const { tz, people, onAddChild } = props;
+  const { tz, people } = props;
   const child = useChildChoice(people);
   const [name, setName] = useState('');
   const [dose, setDose] = useState('');
@@ -337,7 +337,7 @@ export function AddVaccinationForm(props: AddFormProps) {
     });
   });
 
-  if (child.none) return <NoChildYet title="Vaccination" message="Vaccination records belong to a child's profile." onAddChild={onAddChild} />;
+  if (child.none) return <NoChildYet title="Vaccination" onDone={props.onDone} />;
   return (
     <AddFormFrame title="Vaccination" onSave={() => save.mutate()} saving={save.isPending} error={save.error}>
       {child.field}
@@ -379,41 +379,6 @@ export function AddVaccinationForm(props: AddFormProps) {
       ) : null}
       <TextField label="Notes" value={notes} onChangeText={setNotes} multiline maxLength={4000} />
       <Note>The vaccine and notes can be read on the parents' phones only. KIDLOG doesn't suggest vaccination dates: enter the ones your doctor gives you.</Note>
-    </AddFormFrame>
-  );
-}
-
-export function AddChildForm(props: AddFormProps) {
-  const childCount = props.people.filter((p) => p.kind === 'child').length;
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [birthday, setBirthday] = useState('');
-  const [color, setColor] = useState<string>(memberColorChoices[(2 + childCount) % memberColorChoices.length]?.value ?? '#F2C9B8');
-
-  const save = useAdd(props, async () => {
-    if (!firstName.trim()) throw new Error('Enter the first name');
-    const dateOfBirth = birthday.trim() || null;
-    if (!childSchema.shape.dateOfBirth.safeParse(dateOfBirth).success) throw new Error('Use the format 2022-03-14 for the date of birth');
-    return supabase.rpc('dashboard_create_child', {
-      p_first_name: firstName.trim(),
-      p_last_name: optional(lastName),
-      p_date_of_birth: dateOfBirth ?? undefined,
-      p_color: color,
-    });
-  });
-
-  return (
-    <AddFormFrame title="Add a child" onSave={() => save.mutate()} saving={save.isPending} error={save.error}>
-      <SideBySide>
-        <TextField label="First name" value={firstName} onChangeText={setFirstName} maxLength={60} />
-        <TextField label="Last name (optional)" value={lastName} onChangeText={setLastName} maxLength={60} />
-      </SideBySide>
-      <TextField label="Date of birth (optional)" placeholder="YYYY-MM-DD" value={birthday} onChangeText={setBirthday} keyboardType="numbers-and-punctuation" maxLength={10} />
-      <Stack gap={spacing.sm}>
-        <FieldLabel>Colour on the calendar</FieldLabel>
-        <ColorPicker value={color} onChange={setColor} />
-      </Stack>
-      <Note>Photo, notes and important information can be added from a parent's phone.</Note>
     </AddFormFrame>
   );
 }

@@ -4,19 +4,22 @@ import { Text } from '@/components/ui';
 import { ADD_ACTIONS, type AddKind } from '@/features/quick-add/actions';
 import { colors, radius, spacing, touch, type as typeScale } from '@/theme/tokens';
 import { SheetHeader, SheetNav, type AddFormProps } from './AddFormFrame';
-import { AddAppointmentForm, AddChildForm, AddEventForm, AddTaskForm, AddVaccinationForm } from './addForms';
+import { AddAppointmentForm, AddEventForm, AddTaskForm, AddVaccinationForm } from './addForms';
 
-const FORMS: Record<AddKind, (props: AddFormProps) => ReactNode> = {
+/** Child profiles are added on a parent's phone, so the display leaves that one out. */
+type DisplayAddKind = Exclude<AddKind, 'child'>;
+
+const FORMS: Record<DisplayAddKind, (props: AddFormProps) => ReactNode> = {
   event: AddEventForm,
   task: AddTaskForm,
   appointment: AddAppointmentForm,
   vaccination: AddVaccinationForm,
-  child: AddChildForm,
 };
+const ACTIONS = ADD_ACTIONS.flatMap(({ kind, ...a }) => (kind === 'child' ? [] : [{ kind, ...a }]));
 
 /** The family display's plus button: choose what to add, then fill in a short form. */
-export function AddSheet({ onClose, ...form }: { onClose: () => void } & Omit<AddFormProps, 'onDone' | 'onAddChild'>) {
-  const [kind, setKind] = useState<AddKind | null>(null);
+export function AddSheet({ onClose, ...form }: { onClose: () => void } & Omit<AddFormProps, 'onDone'>) {
+  const [kind, setKind] = useState<DisplayAddKind | null>(null);
   const Form = kind ? FORMS[kind] : null;
   const back = () => setKind(null);
 
@@ -26,13 +29,13 @@ export function AddSheet({ onClose, ...form }: { onClose: () => void } & Omit<Ad
         <Pressable style={[styles.sheet, !Form && styles.menu]} onPress={() => undefined}>
           {Form ? (
             <SheetNav value={{ onBack: back, onClose }}>
-              <Form {...form} onDone={onClose} onAddChild={() => setKind('child')} />
+              <Form {...form} onDone={onClose} />
             </SheetNav>
           ) : (
             <>
               <SheetHeader title="Add to KIDLOG" onClose={onClose} />
               <ScrollView style={{ flexShrink: 1 }}>
-                {ADD_ACTIONS.map((a) => (
+                {ACTIONS.map((a) => (
                   <Pressable key={a.kind} onPress={() => setKind(a.kind)} accessibilityRole="button" style={({ pressed }) => [styles.action, pressed && { backgroundColor: colors.surfaceMuted }]}>
                     <View style={[styles.icon, { backgroundColor: a.tint }]}>
                       <a.icon size={28} color={colors.text} />

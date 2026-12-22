@@ -3,7 +3,7 @@ import { CheckSquare } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { Avatar, Button, Card, Chip, EmptyState, ErrorState, FormError, LoadingState, OfflineBanner, Row, Screen, Stack, Text, TextField } from '@/components/ui';
-import { useAddShoppingItem, useShopping, useToggleShoppingItem } from '@/features/shopping/api';
+import { useAddShoppingItem, useShoppingList } from '@/features/shopping/api';
 import { Check, ShoppingBasket } from 'lucide-react-native';
 import { usePeople } from '@/features/calendar/hooks';
 import { useFamily } from '@/features/family/hooks';
@@ -109,9 +109,8 @@ export default function TasksScreen() {
 }
 
 function ShoppingList({ familyId }: { familyId: string }) {
-  const items = useShopping(familyId);
+  const { items, toggle } = useShoppingList(familyId);
   const add = useAddShoppingItem(familyId);
-  const toggle = useToggleShoppingItem(familyId);
   const [text, setText] = useState('');
   const submit = () => {
     const t = text.trim();
@@ -132,10 +131,10 @@ function ShoppingList({ familyId }: { familyId: string }) {
           <Button label="Add" onPress={submit} loading={add.isPending} disabled={!text.trim()} />
         </Row>
         <FormError error={add.error} />
-        {(items.data ?? []).map((i) => (
+        {items.map((i) => (
           <Pressable
             key={i.id}
-            onPress={() => toggle.mutate({ id: i.id, checked: !i.checked })}
+            onPress={() => toggle(i)}
             accessibilityRole="checkbox"
             accessibilityState={{ checked: i.checked }}
             style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm }}

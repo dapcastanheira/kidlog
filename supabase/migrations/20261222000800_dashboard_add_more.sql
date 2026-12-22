@@ -1,5 +1,5 @@
 -- Lets a paired family display (tablet) add tasks, doctor appointments,
--- vaccinations and children, not only events.
+-- vaccinations and shopping items, not only events.
 -- The functions only create. They return nothing, and the "dashboard" role
 -- still has no read access to medical_appointments or vaccinations, so medical
 -- details typed on the tablet can be read back on the parents' phones only.
@@ -170,12 +170,7 @@ begin
 end;
 $$;
 
-create or replace function public.dashboard_create_child(
-  p_first_name text,
-  p_color text,
-  p_last_name text default null,
-  p_date_of_birth date default null
-)
+create or replace function public.dashboard_create_shopping_item(p_title text)
 returns void
 language plpgsql
 security definer
@@ -184,8 +179,7 @@ as $$
 declare
   v_family uuid := private.require_dashboard_family();
 begin
-  insert into public.children (family_id, first_name, last_name, date_of_birth, color)
-  values (v_family, trim(p_first_name), nullif(trim(p_last_name), ''), p_date_of_birth, p_color);
+  insert into public.shopping_items (family_id, title) values (v_family, trim(p_title));
 end;
 $$;
 
@@ -194,11 +188,11 @@ revoke all on function
   public.dashboard_create_task(text, text, uuid, uuid, public.task_priority, timestamptz, text, uuid[]),
   public.dashboard_create_appointment(uuid, timestamptz, timestamptz, text, text, text, text, text),
   public.dashboard_create_vaccination(uuid, text, int, date, date, text, text, boolean),
-  public.dashboard_create_child(text, text, text, date)
+  public.dashboard_create_shopping_item(text)
 from public, anon;
 grant execute on function
   public.dashboard_create_task(text, text, uuid, uuid, public.task_priority, timestamptz, text, uuid[]),
   public.dashboard_create_appointment(uuid, timestamptz, timestamptz, text, text, text, text, text),
   public.dashboard_create_vaccination(uuid, text, int, date, date, text, text, boolean),
-  public.dashboard_create_child(text, text, text, date)
+  public.dashboard_create_shopping_item(text)
 to authenticated;

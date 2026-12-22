@@ -71,7 +71,7 @@ export default function PairTablet() {
         <Stack gap={spacing.xs}>
           <Text variant="smallStrong">What the display can do</Text>
           <Text variant="small" color={colors.textMuted}>
-            Show the family calendar, tasks and shopping list, and tick things off. It never shows medical details, and it can't
+            Show the family calendar, tasks and shopping list, tick things off and add new entries. It never shows medical details, and it can't
             edit events or children.
           </Text>
         </Stack>

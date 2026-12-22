@@ -13,7 +13,6 @@ export interface AddFormProps {
   categories: EventCategory[];
   /** Closes the whole sheet, after saving. */
   onDone: () => void;
-  onAddChild: () => void;
 }
 
 export const SheetNav = createContext<{ onBack: () => void; onClose: () => void } | null>(null);
