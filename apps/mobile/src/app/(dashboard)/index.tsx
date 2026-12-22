@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { CalendarDays, CloudOff, LayoutGrid, Lock, Image as ImageIcon, Maximize, Minimize, Moon, Plus, Sun, Users, X } from 'lucide-react-native';
+import { CloudOff, Lock, Maximize, Minimize, Moon, Plus, Sun, X } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -13,6 +13,7 @@ import { fetchOwnDevice, MODE_LABELS, verifyPin, type DashboardMode, type Dashbo
 import { AddEventSheet } from '@/features/dashboard/AddEventSheet';
 import { CalendarPanel, calendarRange, type CalendarView } from '@/features/dashboard/CalendarPanel';
 import { PeopleBoard } from '@/features/dashboard/PeopleBoard';
+import { ViewMenu, type DisplayMode } from '@/features/dashboard/ViewMenu';
 import { useFullscreen } from '@/features/dashboard/useFullscreen';
 import { useDisplayPower } from '@/features/dashboard/useDisplayPower';
 import { ChildrenWidget, EventList, Panel, PhotoWidget, ShoppingWidget, TaskList, wallTheme, type WallTheme } from '@/features/dashboard/widgets';
@@ -25,8 +26,6 @@ import { useConnection } from '@/lib/realtime';
 import { supabase } from '@/lib/supabase';
 import { colors, radius, spacing, touch, type as typeScale } from '@/theme/tokens';
 
-/** The tablet's own views: the three saved display modes plus the People lists. */
-type DisplayMode = DashboardMode | 'people';
 const DISPLAY_LABELS: Record<DisplayMode, string> = { ...MODE_LABELS, people: 'People' };
 
 function useNow(intervalMs = 15_000) {
@@ -48,6 +47,7 @@ export default function Dashboard() {
   const now = useNow();
 
   const [mode, setMode] = useState<DisplayMode>('overview');
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   useEffect(() => {
     if (config?.mode) setMode(config.mode);
@@ -123,7 +123,10 @@ export default function Dashboard() {
     setSleeping(false);
     if (idleTimer.current) clearTimeout(idleTimer.current);
     const minutes = config?.screensaver_after_minutes;
-    if (minutes) idleTimer.current = setTimeout(() => setSleeping(true), minutes * 60_000);
+    if (minutes) idleTimer.current = setTimeout(() => {
+      setViewMenuOpen(false);
+      setSleeping(true);
+    }, minutes * 60_000);
     if (browseTimer.current) clearTimeout(browseTimer.current);
     browseTimer.current = setTimeout(() => {
       setCalAnchor(null);
@@ -230,7 +233,7 @@ export default function Dashboard() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.canvas }} edges={['top', 'bottom', 'left', 'right']} onTouchStart={resetIdle}>
       <StatusBar hidden />
-      <Header theme={theme} now={now} tz={tz} familyName={family.name} mode={mode} onMode={setMode} onLock={() => setLockOpen(true)} onAdd={() => setAdding(true)} onToggleNight={toggleNight} />
+      <Header theme={theme} now={now} tz={tz} mode={mode} onMode={setMode} viewMenuOpen={viewMenuOpen} onViewMenuOpen={setViewMenuOpen} onLock={() => setLockOpen(true)} onAdd={() => setAdding(true)} onToggleNight={toggleNight} />
 
       <View style={styles.body}>
         {mode === 'people' ? (
@@ -274,9 +277,10 @@ function Header({
   theme,
   now,
   tz,
-  familyName,
   mode,
   onMode,
+  viewMenuOpen,
+  onViewMenuOpen,
   onLock,
   onAdd,
   onToggleNight,
@@ -284,9 +288,10 @@ function Header({
   theme: WallTheme;
   now: Date;
   tz: string;
-  familyName: string;
   mode: DisplayMode;
   onMode: (m: DisplayMode) => void;
+  viewMenuOpen: boolean;
+  onViewMenuOpen: (open: boolean) => void;
   onLock: () => void;
   onAdd: () => void;
   onToggleNight: () => void;
@@ -295,54 +300,34 @@ function Header({
   const online = useConnection((s) => s.online);
   const realtime = useConnection((s) => s.realtime);
   const offline = !online || realtime === 'offline';
-  const modes: { key: DisplayMode; label: string; icon: typeof LayoutGrid }[] = [
-    { key: 'overview', label: 'Overview', icon: LayoutGrid },
-    { key: 'calendar', label: 'Calendar', icon: CalendarDays },
-    { key: 'people', label: 'People', icon: Users },
-    { key: 'wall', label: 'Wall', icon: ImageIcon },
-  ];
+  // Smaller tablets get a smaller clock and date, so the full weekday always fits.
+  const { width } = useWindowDimensions();
+  const compact = width < 1160;
   return (
     <View style={styles.header}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xl, flex: 1, minWidth: 0, marginRight: spacing.md }}>
-        <Text style={[typeScale.wallClock, { color: theme.text }]}>{formatTime(now, tz)}</Text>
-        <View style={{ paddingBottom: 12, flexShrink: 1, minWidth: 0 }}>
-          <Text style={[typeScale.wallTitle, { color: theme.text }]} numberOfLines={1}>
-            {formatDay(now, tz, 'EEE d MMM')}
+        <Text style={[typeScale.wallClock, compact && styles.clockCompact, { color: theme.text }]}>{formatTime(now, tz)}</Text>
+        <View style={{ paddingBottom: compact ? 8 : 12, flexShrink: 1, minWidth: 0 }}>
+          <Text style={[typeScale.wallTitle, compact && styles.dateCompact, { color: theme.text }]} numberOfLines={1}>
+            {formatDay(now, tz, width < 960 ? 'EEE d MMM' : 'EEEE d MMM')}
           </Text>
-          <Text style={[typeScale.wallBody, { color: theme.muted }]} numberOfLines={1}>
-            {greeting(tz, now)}, {familyName}
-          </Text>
+          {offline ? (
+            <View style={styles.offline} accessibilityLiveRegion="polite">
+              <CloudOff size={18} color={colors.text} />
+              <Text style={[typeScale.wallSmall, { color: colors.text }]}>{online ? 'Reconnecting' : 'Offline'}</Text>
+            </View>
+          ) : (
+            <Text style={[typeScale.wallBody, { color: theme.muted }]} numberOfLines={1}>
+              {greeting(tz, now)}
+            </Text>
+          )}
         </View>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-        {offline ? (
-          <View style={styles.offline} accessibilityLiveRegion="polite">
-            <CloudOff size={20} color={colors.text} />
-            <Text style={[typeScale.wallSmall, { color: colors.text }]}>{online ? 'Reconnecting' : 'Offline'}</Text>
-          </View>
-        ) : null}
+        <ViewMenu mode={mode} onMode={onMode} open={viewMenuOpen} onOpenChange={onViewMenuOpen} theme={theme} />
         <Pressable onPress={onAdd} style={[styles.addBtn, theme.night && { backgroundColor: colors.sage }]} accessibilityRole="button" accessibilityLabel="Add an event">
           <Plus size={28} color={theme.night ? colors.text : colors.canvas} />
         </Pressable>
-        <View style={[styles.modeBar, { backgroundColor: theme.surface }]}>
-          {modes.map((m) => {
-            const active = m.key === mode;
-            const Icon = m.icon;
-            return (
-              <Pressable
-                key={m.key}
-                onPress={() => onMode(m.key)}
-                style={[styles.modeBtn, active && { backgroundColor: colors.sage }]}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={DISPLAY_LABELS[m.key]}
-              >
-                <Icon size={22} color={active ? colors.text : theme.muted} />
-                <Text style={[typeScale.wallSmall, { color: active ? colors.text : theme.muted }]}>{m.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
         <View style={[styles.tools, { backgroundColor: theme.surface }]}>
           <Pressable
             onPress={onToggleNight}
@@ -509,13 +494,13 @@ const styles = StyleSheet.create({
   row: { flex: 1, flexDirection: 'row', gap: spacing.lg },
   col: { gap: spacing.lg },
   weekPanel: { borderRadius: radius.xl, padding: spacing.lg },
-  modeBar: { flexDirection: 'row', borderRadius: radius.pill, padding: 6, gap: 4 },
-  modeBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, minHeight: touch.wall - 8, borderRadius: radius.pill },
+  clockCompact: { fontSize: 76, lineHeight: 80 },
+  dateCompact: { fontSize: 30, lineHeight: 36 },
   addBtn: { width: touch.wall, height: touch.wall, borderRadius: touch.wall / 2, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   tools: { flexDirection: 'row', borderRadius: radius.pill, padding: 6, gap: 2 },
   toolBtn: { width: touch.wall - 8, height: touch.wall - 8, borderRadius: (touch.wall - 8) / 2, alignItems: 'center', justifyContent: 'center' },
   lockBtn: { width: touch.wall, height: touch.wall, borderRadius: touch.wall / 2, alignItems: 'center', justifyContent: 'center' },
-  offline: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.butter, paddingHorizontal: spacing.lg, height: 48, borderRadius: radius.pill },
+  offline: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: spacing.sm, backgroundColor: colors.butter, paddingHorizontal: spacing.md, height: 28, borderRadius: radius.pill },
   backdrop: { flex: 1, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center' },
   sheet: { backgroundColor: colors.canvas, borderRadius: radius.xl, padding: spacing.xxxl, width: 640, maxWidth: '90%' },
   close: { width: touch.wall, height: touch.wall, borderRadius: touch.wall / 2, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },

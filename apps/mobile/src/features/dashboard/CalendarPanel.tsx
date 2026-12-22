@@ -1,5 +1,6 @@
 import { addMonths, endOfMonth, startOfMonth } from 'date-fns';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { AvatarStack, Text } from '@/components/ui';
 import type { EventCategory, EventOccurrence } from '@/features/calendar/api';
@@ -147,12 +148,31 @@ export function CalendarPanel({
   );
 }
 
+const COL_PAD = 4;
+const CARD_PAD = 7;
+
 /** Card sizes by how busy a day is: few events get big cards, many get compact ones. */
 function density(count: number) {
-  if (count <= 3) return { title: 18, line: 23, time: 15, maxHeight: 150, minHeight: 72, lines: 3, avatars: 28 };
-  if (count <= 5) return { title: 16, line: 20, time: 14, maxHeight: 110, minHeight: 56, lines: 2, avatars: 22 };
-  if (count <= 8) return { title: 15, line: 19, time: 13, maxHeight: 80, minHeight: 44, lines: 2, avatars: 0 };
-  return { title: 13, line: 17, time: 12, maxHeight: 56, minHeight: 34, lines: 1, avatars: 0 };
+  if (count <= 3) return { title: 16, time: 15, maxHeight: 150, minHeight: 72, lines: 3, avatars: 28 };
+  if (count <= 5) return { title: 15, time: 14, maxHeight: 110, minHeight: 56, lines: 2, avatars: 22 };
+  if (count <= 8) return { title: 14, time: 13, maxHeight: 80, minHeight: 44, lines: 2, avatars: 0 };
+  return { title: 13, time: 12, maxHeight: 56, minHeight: 34, lines: 1, avatars: 0 };
+}
+
+const MIN_TITLE = 12;
+
+/** Rough width of a semibold word, as a multiple of its font size (rounded up). */
+function wordWidth(word: string) {
+  let total = 0;
+  for (const c of word) total += /[mwMW]/.test(c) ? 0.92 : /[iljtfrI.,'!:]/.test(c) ? 0.38 : /[A-Z]/.test(c) ? 0.72 : 0.58;
+  return total;
+}
+
+/** Shrinks a day's title size until its longest word fits the card, so words don't split. */
+function fitTitle(size: number, titles: string[], cardWidth: number) {
+  if (cardWidth <= 0) return size;
+  const widest = Math.max(1, ...titles.flatMap((t) => t.split(/\s+/)).map(wordWidth));
+  return Math.max(MIN_TITLE, Math.min(size, Math.floor(cardWidth / widest)));
 }
 
 function DayColumns({
@@ -175,8 +195,10 @@ function DayColumns({
   night: boolean;
 }) {
   const now = new Date();
+  const [width, setWidth] = useState(0);
+  const cardWidth = width ? (width - spacing.sm * (days.length - 1)) / days.length - 2 * (COL_PAD + CARD_PAD) : 0;
   return (
-    <View style={{ flex: 1, flexDirection: 'row', gap: spacing.sm }}>
+    <View style={{ flex: 1, flexDirection: 'row', gap: spacing.sm }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       {days.map((day) => {
         const dayEnd = addDaysIn(day, 1, tz);
         const items = occurrences
@@ -185,6 +207,7 @@ function DayColumns({
         const isToday = sameDayIn(day, now, tz);
         const past = dayEnd.getTime() <= now.getTime();
         const d = density(items.length);
+        const titleSize = fitTitle(d.title, items.map((o) => describeOccurrence(o, byId, categories).title), cardWidth);
         return (
           <View key={day.toISOString()} style={[styles.dayCol, isToday && { backgroundColor: night ? colors.night.canvas : colors.sageTint }]}>
             <View style={{ alignItems: 'center', paddingVertical: spacing.xs }}>
@@ -209,10 +232,10 @@ function DayColumns({
                         { backgroundColor: info.color, flexGrow: 1, flexBasis: 0, minHeight: d.minHeight, maxHeight: d.maxHeight, opacity: o.end.getTime() < now.getTime() ? 0.55 : 1 },
                       ]}
                     >
-                      <Text style={{ fontSize: d.time, lineHeight: d.time + 4, color: colors.text, opacity: 0.75 }} numberOfLines={1}>
+                      <Text style={{ fontSize: d.time, lineHeight: d.time + 4, flexShrink: 0, color: colors.text, opacity: 0.75 }} numberOfLines={1}>
                         {when}
                       </Text>
-                      <Text style={{ fontSize: d.title, lineHeight: d.line, color: colors.text, fontWeight: '600' }} numberOfLines={d.lines}>
+                      <Text style={{ fontSize: titleSize, lineHeight: titleSize + 5, color: colors.text, fontWeight: '600' }} numberOfLines={d.lines}>
                         {info.title}
                       </Text>
                       {d.avatars && info.people.length ? (
@@ -311,8 +334,8 @@ function MonthGrid({
 }
 
 const styles = StyleSheet.create({
-  dayCol: { flex: 1, borderRadius: radius.lg, paddingHorizontal: 4, paddingBottom: 4, gap: 4 },
-  card: { borderRadius: radius.md, paddingHorizontal: 8, paddingVertical: 7, overflow: 'hidden' },
+  dayCol: { flex: 1, borderRadius: radius.lg, paddingHorizontal: COL_PAD, paddingBottom: 4, gap: 4 },
+  card: { borderRadius: radius.md, paddingHorizontal: CARD_PAD, paddingVertical: 7, overflow: 'hidden' },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   round: { width: touch.wall - 8, height: touch.wall - 8, borderRadius: (touch.wall - 8) / 2, alignItems: 'center', justifyContent: 'center' },
   pill: { paddingHorizontal: spacing.lg, height: touch.wall - 16, borderRadius: radius.pill, justifyContent: 'center', marginLeft: spacing.sm },
