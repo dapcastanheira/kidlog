@@ -9,6 +9,7 @@ Migrations in `supabase/migrations`:
 | `…0300_rpc.sql` | create_family, invitations, pairing, dashboard PIN, task/shopping ticks for the tablet, save_medical_appointment, save_vaccination, delete_family |
 | `…0400_storage.sql` | private buckets keyed by `family_id/` path prefix |
 | `…0800_dashboard_add_more.sql` | lets the tablet create tasks, appointments, vaccinations and shopping items (create only, it cannot read medical details) |
+| `…0900_dashboard_edit_events.sql` | lets the tablet edit and delete events; health entries can only be moved or deleted, never read |
 
 Conventions:
 

@@ -1,18 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
-import { CloudOff, Lock, Maximize, Minimize, Moon, Plus, Sun, X } from 'lucide-react-native';
+import { CloudOff, Lock, Maximize, Minimize, Moon, Plus, Sun } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { AvatarStack, Button, LoadingState, Text } from '@/components/ui';
+import { Button, LoadingState, Text } from '@/components/ui';
 import type { EventOccurrence } from '@/features/calendar/api';
-import { describeOccurrence, useCategories, useCategoryMap, useOccurrences, usePeople } from '@/features/calendar/hooks';
+import { useCategories, useCategoryMap, useOccurrences, usePeople } from '@/features/calendar/hooks';
 import { useChildren } from '@/features/children/hooks';
 import { fetchOwnDevice, MODE_LABELS, verifyPin, type DashboardMode, type DashboardWidget } from '@/features/dashboard/api';
 import { AddSheet } from '@/features/dashboard/AddSheet';
 import { AddShoppingSheet } from '@/features/dashboard/AddShoppingSheet';
 import { CalendarPanel, calendarRange, type CalendarView } from '@/features/dashboard/CalendarPanel';
+import { EventSheet } from '@/features/dashboard/EventSheet';
 import { PeopleBoard } from '@/features/dashboard/PeopleBoard';
 import { ViewMenu, type DisplayMode } from '@/features/dashboard/ViewMenu';
 import { useFullscreen } from '@/features/dashboard/useFullscreen';
@@ -277,7 +278,20 @@ export default function Dashboard() {
 
       {adding ? <AddSheet onClose={() => setAdding(false)} familyId={family.id} tz={tz} people={people} categories={categoryList.data ?? []} /> : null}
       {addingShopping ? <AddShoppingSheet familyId={family.id} onClose={() => setAddingShopping(false)} /> : null}
-      <EventSheet occ={selected} onClose={() => setSelected(null)} tz={tz} byId={byId} categories={categories} privacy={privacy} />
+      {selected ? (
+        <EventSheet
+          key={selected.key}
+          occ={selected}
+          onClose={() => setSelected(null)}
+          familyId={family.id}
+          tz={tz}
+          people={people}
+          byId={byId}
+          categoryList={categoryList.data ?? []}
+          categories={categories}
+          privacy={privacy}
+        />
+      ) : null}
       <LockSheet open={lockOpen} pinEnabled={Boolean(config?.pin_enabled)} onClose={() => setLockOpen(false)} />
       {sleeping ? <Screensaver now={now} tz={tz} onWake={resetIdle} familyId={family.id} /> : null}
     </SafeAreaView>
@@ -360,51 +374,6 @@ function Header({
         </View>
       </View>
     </View>
-  );
-}
-
-function EventSheet({
-  occ,
-  onClose,
-  tz,
-  byId,
-  categories,
-  privacy,
-}: {
-  occ: EventOccurrence | null;
-  onClose: () => void;
-  tz: string;
-  byId: ReturnType<typeof usePeople>['byId'];
-  categories: ReturnType<typeof useCategoryMap>;
-  privacy: boolean;
-}) {
-  if (!occ) return null;
-  const d = describeOccurrence(occ, byId, categories);
-  return (
-    <Modal transparent visible animationType="fade" onRequestClose={onClose} supportedOrientations={['landscape', 'portrait']}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={styles.sheet} onPress={() => undefined}>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.lg }}>
-            <View style={{ width: 10, alignSelf: 'stretch', borderRadius: 5, backgroundColor: d.color }} />
-            <View style={{ flex: 1, gap: spacing.sm }}>
-              <Text style={typeScale.wallTitle}>{privacy ? 'Busy' : d.title}</Text>
-              <Text style={typeScale.wallBody}>
-                {formatDay(occ.start, tz)} · {occ.event.all_day ? 'All day' : `${formatTime(occ.start, tz)} to ${formatTime(occ.end, tz)}`}
-              </Text>
-              {d.location && !privacy ? <Text style={[typeScale.wallBody, { color: colors.textMuted }]}>{d.location}</Text> : null}
-              {d.category ? <Text style={[typeScale.wallSmall, { color: colors.textMuted }]}>{d.category.name}</Text> : null}
-              {occ.event.sensitivity === 'health' ? (
-                <Text style={[typeScale.wallSmall, { color: colors.textMuted }]}>Details are private. Open KIDLOG on a parent's phone to see them.</Text>
-              ) : null}
-              {d.people.length ? <AvatarStack people={d.people} size={44} /> : null}
-            </View>
-            <Pressable onPress={onClose} style={styles.close} accessibilityLabel="Close">
-              <X size={26} color={colors.text} />
-            </Pressable>
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
   );
 }
 
@@ -515,6 +484,5 @@ const styles = StyleSheet.create({
   offline: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: spacing.sm, backgroundColor: colors.butter, paddingHorizontal: spacing.md, height: 28, borderRadius: radius.pill },
   backdrop: { flex: 1, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center' },
   sheet: { backgroundColor: colors.canvas, borderRadius: radius.xl, padding: spacing.xxxl, width: 640, maxWidth: '90%' },
-  close: { width: touch.wall, height: touch.wall, borderRadius: touch.wall / 2, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   key: { width: 84, height: 84, borderRadius: 42, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
 });

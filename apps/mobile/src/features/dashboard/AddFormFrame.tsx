@@ -17,7 +17,7 @@ export interface AddFormProps {
 
 export const SheetNav = createContext<{ onBack: () => void; onClose: () => void } | null>(null);
 
-export function SheetHeader({ title, onBack, onClose }: { title: string; onBack?: () => void; onClose: () => void }) {
+export function SheetHeader({ title, lines = 1, onBack, onClose }: { title: string; lines?: number; onBack?: () => void; onClose: () => void }) {
   return (
     <View style={styles.header}>
       {onBack ? (
@@ -25,7 +25,7 @@ export function SheetHeader({ title, onBack, onClose }: { title: string; onBack?
           <ChevronLeft size={28} color={colors.text} />
         </Pressable>
       ) : null}
-      <Text style={[typeScale.wallTitle, { flex: 1 }]} numberOfLines={1}>
+      <Text style={[typeScale.wallTitle, { flex: 1 }]} numberOfLines={lines}>
         {title}
       </Text>
       <Pressable onPress={onClose} style={styles.round} accessibilityRole="button" accessibilityLabel="Close">
