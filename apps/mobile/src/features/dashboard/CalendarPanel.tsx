@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { AvatarStack, Text } from '@/components/ui';
 import type { EventCategory, EventOccurrence } from '@/features/calendar/api';
+import { DayName } from '@/features/calendar/DayName';
+import { fitTitle } from '@/features/calendar/fitTitle';
 import { describeOccurrence, type Person } from '@/features/calendar/hooks';
 import { addDaysIn, formatDay, formatTime, inZone, sameDayIn, startOfDayIn, startOfWeekIn } from '@/lib/dates';
 import { colors, radius, spacing, touch, type as typeScale } from '@/theme/tokens';
@@ -159,22 +161,6 @@ function density(count: number) {
   return { title: 13, time: 12, maxHeight: 56, minHeight: 34, lines: 1, avatars: 0 };
 }
 
-const MIN_TITLE = 12;
-
-/** Rough width of a semibold word, as a multiple of its font size (rounded up). */
-function wordWidth(word: string) {
-  let total = 0;
-  for (const c of word) total += /[mwMW]/.test(c) ? 0.92 : /[iljtfrI.,'!:]/.test(c) ? 0.38 : /[A-Z]/.test(c) ? 0.72 : 0.58;
-  return total;
-}
-
-/** Shrinks a day's title size until its longest word fits the card, so words don't split. */
-function fitTitle(size: number, titles: string[], cardWidth: number) {
-  if (cardWidth <= 0) return size;
-  const widest = Math.max(1, ...titles.flatMap((t) => t.split(/\s+/)).map(wordWidth));
-  return Math.max(MIN_TITLE, Math.min(size, Math.floor(cardWidth / widest)));
-}
-
 function DayColumns({
   days,
   occurrences,
@@ -211,7 +197,13 @@ function DayColumns({
         return (
           <View key={day.toISOString()} style={[styles.dayCol, isToday && { backgroundColor: night ? colors.night.canvas : colors.sageTint }]}>
             <View style={{ alignItems: 'center', paddingVertical: spacing.xs }}>
-              <Text style={[typeScale.wallSmall, { color: isToday ? theme.text : theme.muted }]}>{isToday ? 'Today' : formatDay(day, tz, 'EEE')}</Text>
+              <DayName
+                label={isToday ? 'Today' : formatDay(day, tz, 'EEE')}
+                hasEvents={items.length > 0}
+                textStyle={typeScale.wallSmall}
+                color={isToday ? theme.text : theme.muted}
+                night={night}
+              />
               <Text style={[typeScale.wallHeading, { color: theme.text, opacity: past ? 0.55 : 1 }]}>{formatDay(day, tz, 'd')}</Text>
             </View>
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, gap: 6, paddingBottom: 4 }} showsVerticalScrollIndicator={false}>

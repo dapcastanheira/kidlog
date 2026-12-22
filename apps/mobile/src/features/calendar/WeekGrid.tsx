@@ -1,9 +1,10 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/ui';
 import { formatDay, formatTime, inZone, sameDayIn } from '@/lib/dates';
 import { colors, radius, spacing, type as typeScale } from '@/theme/tokens';
 import type { EventCategory, EventOccurrence } from './api';
+import { DayName } from './DayName';
 import { describeOccurrence, type Person } from './hooks';
 
 interface Placed {
@@ -54,8 +55,9 @@ export function WeekGrid({
   byId,
   categories,
   onPressEvent,
-  hourStart = 7,
-  hourEnd = 21,
+  hourStart = 0,
+  hourEnd = 24,
+  initialHour = 6,
   hourHeight = 48,
   large = false,
   scroll = true,
@@ -69,6 +71,8 @@ export function WeekGrid({
   onPressEvent?: (occ: EventOccurrence) => void;
   hourStart?: number;
   hourEnd?: number;
+  /** The hour at the top when the grid opens; earlier hours are a scroll up. */
+  initialHour?: number;
   hourHeight?: number;
   large?: boolean;
   scroll?: boolean;
@@ -79,6 +83,11 @@ export function WeekGrid({
   const muted = night ? colors.night.textMuted : colors.textMuted;
   const line = night ? colors.night.border : colors.border;
   const gutter = large ? 56 : 40;
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    scroller.current?.scrollTo({ y: Math.max(0, initialHour - hourStart) * hourHeight, animated: false });
+  }, [initialHour, hourStart, hourHeight]);
+
   const hours = Array.from({ length: hourEnd - hourStart }, (_, i) => hourStart + i);
 
   const perDay = useMemo(
@@ -148,7 +157,7 @@ export function WeekGrid({
                 </Pressable>
               );
             })}
-            {isToday && nowTop > 0 && nowTop < hours.length * hourHeight ? (
+            {isToday && nowTop >= 0 && nowTop < hours.length * hourHeight ? (
               <View style={[styles.now, { top: nowTop }]} pointerEvents="none" />
             ) : null}
           </View>
@@ -160,13 +169,17 @@ export function WeekGrid({
   return (
     <View style={{ flex: scroll ? 1 : undefined }}>
       <View style={{ flexDirection: 'row', paddingLeft: gutter, paddingBottom: spacing.sm }}>
-        {days.map((day) => {
+        {perDay.map(({ day, allDay, timed }) => {
           const isToday = sameDayIn(day, now, timeZone);
           return (
             <View key={day.toISOString()} style={{ flex: 1, alignItems: 'center', gap: 2 }}>
-              <Text variant={large ? 'wallSmall' : 'caption'} color={muted}>
-                {formatDay(day, timeZone, 'EEE')}
-              </Text>
+              <DayName
+                label={formatDay(day, timeZone, 'EEE')}
+                hasEvents={allDay.length + timed.length > 0}
+                textStyle={typeScale[large ? 'wallSmall' : 'caption']}
+                color={muted}
+                night={night}
+              />
               <View style={[styles.dayNum, large && { width: 44, height: 44, borderRadius: 22 }, isToday && { backgroundColor: colors.sage }]}>
                 <Text variant={large ? 'wallHeading' : 'bodyStrong'} color={isToday ? colors.text : ink}>
                   {formatDay(day, timeZone, 'd')}
@@ -194,7 +207,7 @@ export function WeekGrid({
           ))}
         </View>
       ) : null}
-      {scroll ? <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 10, paddingBottom: 140 }}>{grid}</ScrollView> : <View style={{ paddingTop: 10 }}>{grid}</View>}
+      {scroll ? <ScrollView ref={scroller} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 10, paddingBottom: 170 }}>{grid}</ScrollView> : <View style={{ paddingTop: 10 }}>{grid}</View>}
     </View>
   );
 }
