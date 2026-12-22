@@ -164,10 +164,12 @@ await see(T.page, 'Kindergarten pickup', 20000);
 log('Tablet restart: session kept, dashboard back without signing in');
 
 // ---- Modes -------------------------------------------------------------------
-await T.page.getByLabel('Calendar Focus', { exact: true }).click();
+await T.page.getByLabel(/change view$/).click();
+await T.page.getByRole('radio', { name: 'Calendar', exact: true }).click();
 await T.page.waitForTimeout(1200);
 await shot(T.page, '14-tablet-calendar');
-await T.page.getByLabel('Family Wall', { exact: true }).click();
+await T.page.getByLabel(/change view$/).click();
+await T.page.getByRole('radio', { name: 'Wall', exact: true }).click();
 await T.page.waitForTimeout(1200);
 await shot(T.page, '15-tablet-wall');
 
