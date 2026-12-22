@@ -30,6 +30,9 @@ export const colors = {
   sky: palette.sky,
   skyTint: '#EAF2F8',
 
+  /** Marks weekdays that have events. */
+  eventDay: '#F9CFA2',
+
   danger: '#C46A5A',
   dangerTint: '#F6E1DC',
   warning: '#C9A43B',
@@ -44,6 +47,7 @@ export const colors = {
     border: '#2E3430',
     text: '#E9E7DE',
     textMuted: '#9AA39B',
+    eventDay: '#D9A878',
   },
 } as const;
 
