@@ -1,19 +1,19 @@
 import { router, type Href } from 'expo-router';
-import { Baby, CalendarPlus, CheckSquare, Stethoscope, Syringe, X } from 'lucide-react-native';
-import type { ReactNode } from 'react';
+import { X } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconButton, Row, Text } from '@/components/ui';
+import { ADD_ACTIONS, type AddKind } from '@/features/quick-add/actions';
 import { colors, radius, spacing } from '@/theme/tokens';
 
-const ACTIONS: { label: string; hint: string; href: Href; icon: ReactNode; tint: string }[] = [
-  { label: 'Event', hint: 'Activity, school, family', href: '/event/new', icon: <CalendarPlus size={22} color={colors.text} />, tint: colors.skyTint },
-  { label: 'Task', hint: 'Something to get done', href: '/task/new', icon: <CheckSquare size={22} color={colors.text} />, tint: colors.sageTint },
-  { label: 'Doctor appointment', hint: 'Shows on the calendar, details stay private', href: '/health/appointment', icon: <Stethoscope size={22} color={colors.text} />, tint: colors.peachTint },
-  { label: 'Vaccination', hint: 'Record a dose or set a reminder', href: '/health/vaccination', icon: <Syringe size={22} color={colors.text} />, tint: colors.butterTint },
-  { label: 'Child', hint: 'Add a child profile', href: '/child/new', icon: <Baby size={22} color={colors.text} />, tint: colors.lavenderTint },
-];
+const ROUTES: Record<AddKind, Href> = {
+  event: '/event/new',
+  task: '/task/new',
+  appointment: '/health/appointment',
+  vaccination: '/health/vaccination',
+  child: '/child/new',
+};
 
 export default function QuickAdd() {
   const insets = useSafeAreaInsets();
@@ -26,17 +26,19 @@ export default function QuickAdd() {
           <IconButton icon={<X size={20} color={colors.text} />} onPress={() => router.back()} accessibilityLabel="Close" tone="muted" />
         </Row>
         <View style={{ gap: spacing.sm }}>
-          {ACTIONS.map((a) => (
+          {ADD_ACTIONS.map((a) => (
             <Pressable
-              key={a.label}
+              key={a.kind}
               onPress={() => {
                 router.back();
-                router.push(a.href);
+                router.push(ROUTES[a.kind]);
               }}
               accessibilityRole="button"
               style={({ pressed }) => [styles.action, pressed && { backgroundColor: colors.surfaceMuted }]}
             >
-              <View style={[styles.icon, { backgroundColor: a.tint }]}>{a.icon}</View>
+              <View style={[styles.icon, { backgroundColor: a.tint }]}>
+                <a.icon size={22} color={colors.text} />
+              </View>
               <View style={{ flex: 1 }}>
                 <Text variant="bodyStrong">{a.label}</Text>
                 <Text variant="small" color={colors.textMuted}>

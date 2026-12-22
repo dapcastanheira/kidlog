@@ -10,7 +10,8 @@ import type { EventOccurrence } from '@/features/calendar/api';
 import { describeOccurrence, useCategories, useCategoryMap, useOccurrences, usePeople } from '@/features/calendar/hooks';
 import { useChildren } from '@/features/children/hooks';
 import { fetchOwnDevice, MODE_LABELS, verifyPin, type DashboardMode, type DashboardWidget } from '@/features/dashboard/api';
-import { AddEventSheet } from '@/features/dashboard/AddEventSheet';
+import { AddSheet } from '@/features/dashboard/AddSheet';
+import { AddShoppingSheet } from '@/features/dashboard/AddShoppingSheet';
 import { CalendarPanel, calendarRange, type CalendarView } from '@/features/dashboard/CalendarPanel';
 import { PeopleBoard } from '@/features/dashboard/PeopleBoard';
 import { ViewMenu, type DisplayMode } from '@/features/dashboard/ViewMenu';
@@ -18,7 +19,7 @@ import { useFullscreen } from '@/features/dashboard/useFullscreen';
 import { useDisplayPower } from '@/features/dashboard/useDisplayPower';
 import { ChildrenWidget, EventList, Panel, PhotoWidget, ShoppingWidget, TaskList, wallTheme, type WallTheme } from '@/features/dashboard/widgets';
 import { useFamily } from '@/features/family/hooks';
-import { useShopping, useToggleShoppingItem } from '@/features/shopping/api';
+import { useShoppingList } from '@/features/shopping/api';
 import { useTasks, useToggleTask } from '@/features/tasks/hooks';
 import { addDaysIn, formatDay, formatTime, greeting, inZone, startOfDayIn, startOfWeekIn } from '@/lib/dates';
 import { qk } from '@/lib/query';
@@ -76,8 +77,8 @@ export default function Dashboard() {
   const peopleOcc = useOccurrences(family.id, new Date(dayKey), peopleTo);
   const tasks = useTasks(family.id);
   const toggleTask = useToggleTask(family.id);
-  const shopping = useShopping(family.id);
-  const toggleShopping = useToggleShoppingItem(family.id);
+  const shopping = useShoppingList(family.id);
+  const [addingShopping, setAddingShopping] = useState(false);
   const children = useChildren(family.id);
   const { people, byId } = usePeople(family.id);
   const categories = useCategoryMap(family.id);
@@ -190,8 +191,17 @@ export default function Dashboard() {
         );
       case 'shopping':
         return (
-          <Panel key={w.id} title="Shopping" {...common}>
-            <ShoppingWidget items={shopping.data ?? []} theme={theme} onToggle={(i) => toggleShopping.mutate({ id: i.id, checked: !i.checked })} />
+          <Panel
+            key={w.id}
+            title="Shopping"
+            {...common}
+            right={
+              <Pressable onPress={() => setAddingShopping(true)} style={[styles.panelAdd, { backgroundColor: theme.canvas }]} accessibilityRole="button" accessibilityLabel="Add to the shopping list">
+                <Plus size={24} color={theme.text} />
+              </Pressable>
+            }
+          >
+            <ShoppingWidget items={shopping.items} theme={theme} onToggle={shopping.toggle} />
           </Panel>
         );
       case 'photos':
@@ -265,7 +275,8 @@ export default function Dashboard() {
         )}
       </View>
 
-      <AddEventSheet open={adding} onClose={() => setAdding(false)} familyId={family.id} tz={tz} people={people} categories={categoryList.data ?? []} />
+      {adding ? <AddSheet onClose={() => setAdding(false)} familyId={family.id} tz={tz} people={people} categories={categoryList.data ?? []} /> : null}
+      {addingShopping ? <AddShoppingSheet familyId={family.id} onClose={() => setAddingShopping(false)} /> : null}
       <EventSheet occ={selected} onClose={() => setSelected(null)} tz={tz} byId={byId} categories={categories} privacy={privacy} />
       <LockSheet open={lockOpen} pinEnabled={Boolean(config?.pin_enabled)} onClose={() => setLockOpen(false)} />
       {sleeping ? <Screensaver now={now} tz={tz} onWake={resetIdle} familyId={family.id} /> : null}
@@ -325,7 +336,7 @@ function Header({
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
         <ViewMenu mode={mode} onMode={onMode} open={viewMenuOpen} onOpenChange={onViewMenuOpen} theme={theme} />
-        <Pressable onPress={onAdd} style={[styles.addBtn, theme.night && { backgroundColor: colors.sage }]} accessibilityRole="button" accessibilityLabel="Add an event">
+        <Pressable onPress={onAdd} style={[styles.addBtn, theme.night && { backgroundColor: colors.sage }]} accessibilityRole="button" accessibilityLabel="Add to KIDLOG">
           <Plus size={28} color={theme.night ? colors.text : colors.canvas} />
         </Pressable>
         <View style={[styles.tools, { backgroundColor: theme.surface }]}>
@@ -496,6 +507,7 @@ const styles = StyleSheet.create({
   weekPanel: { borderRadius: radius.xl, padding: spacing.lg },
   clockCompact: { fontSize: 76, lineHeight: 80 },
   dateCompact: { fontSize: 30, lineHeight: 36 },
+  panelAdd: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   addBtn: { width: touch.wall, height: touch.wall, borderRadius: touch.wall / 2, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   tools: { flexDirection: 'row', borderRadius: radius.pill, padding: 6, gap: 2 },
   toolBtn: { width: touch.wall - 8, height: touch.wall - 8, borderRadius: (touch.wall - 8) / 2, alignItems: 'center', justifyContent: 'center' },

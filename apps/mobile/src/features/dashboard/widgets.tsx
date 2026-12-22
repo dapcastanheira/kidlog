@@ -144,7 +144,7 @@ export function TaskList({
 }
 
 export function ShoppingWidget({ items, theme, onToggle }: { items: ShoppingItem[]; theme: WallTheme; onToggle: (i: ShoppingItem) => void }) {
-  if (items.length === 0) return <Empty text="List is empty. Add items from a phone." theme={theme} />;
+  if (items.length === 0) return <Empty text="List is empty. Tap + to add something." theme={theme} />;
   return (
     <ScrollView showsVerticalScrollIndicator={false}>
       {items.map((i) => (
