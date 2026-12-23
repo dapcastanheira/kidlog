@@ -43,6 +43,12 @@ function refreshFamily(familyId: string) {
   useConnection.getState().set({ lastSyncedAt: Date.now() });
 }
 
+/** A connection has to last this long before retries start fast again. */
+const STABLE_MS = 60_000;
+const MAX_RETRY_MS = 60_000;
+/** Makes every channel name unique, see subscribe(). */
+let channelSeq = 0;
+
 /**
  * Keeps every device on the family in sync.
  *
@@ -55,15 +61,28 @@ export function useFamilyRealtime(familyId: string | undefined) {
     if (!familyId) return;
     let channel: RealtimeChannel | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let stableTimer: ReturnType<typeof setTimeout> | null = null;
     let attempt = 0;
     let disposed = false;
     const setConn = useConnection.getState().set;
 
+    const clearTimers = () => {
+      if (retryTimer) clearTimeout(retryTimer);
+      if (stableTimer) clearTimeout(stableTimer);
+      retryTimer = null;
+      stableTimer = null;
+    };
+
     const subscribe = () => {
       if (disposed) return;
-      if (channel) supabase.removeChannel(channel);
+      clearTimers();
+      const previous = channel;
       setConn({ realtime: 'connecting' });
-      let ch = supabase.channel(`family:${familyId}`);
+      // Leaving a channel is asynchronous, and asking for the same name again
+      // before it finishes returns the old, closing channel. So each attempt
+      // gets its own name.
+      channelSeq += 1;
+      let ch = supabase.channel(`family:${familyId}:${channelSeq}`);
       for (const table of Object.keys(WATCHED)) {
         ch = ch.on(
           'postgres_changes',
@@ -75,17 +94,30 @@ export function useFamilyRealtime(familyId: string | undefined) {
           },
         );
       }
-      channel = ch.subscribe((status) => {
-        if (disposed) return;
+      channel = ch;
+      if (previous) supabase.removeChannel(previous);
+      ch.subscribe((status) => {
+        // Removing a channel reports CLOSED on it. Reacting to that for a
+        // channel we replaced ourselves would reconnect forever.
+        if (disposed || channel !== ch) return;
+        if (stableTimer) clearTimeout(stableTimer);
+        stableTimer = null;
         if (status === 'SUBSCRIBED') {
-          attempt = 0;
+          if (retryTimer) clearTimeout(retryTimer);
+          retryTimer = null;
+          stableTimer = setTimeout(() => {
+            attempt = 0;
+          }, STABLE_MS);
           setConn({ realtime: 'live' });
           // Catch up on anything missed while disconnected.
           refreshFamily(familyId);
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
           setConn({ realtime: 'offline' });
+          // Drop it now, or the client also rejoins on its own, faster schedule.
+          channel = null;
+          supabase.removeChannel(ch);
           if (retryTimer) clearTimeout(retryTimer);
-          const delay = Math.min(1000 * 2 ** attempt, 30_000);
+          const delay = Math.min(1000 * 2 ** attempt, MAX_RETRY_MS);
           attempt += 1;
           retryTimer = setTimeout(subscribe, delay);
         }
@@ -113,7 +145,7 @@ export function useFamilyRealtime(familyId: string | undefined) {
 
     return () => {
       disposed = true;
-      if (retryTimer) clearTimeout(retryTimer);
+      clearTimers();
       netSub();
       appSub.remove();
       if (channel) supabase.removeChannel(channel);
