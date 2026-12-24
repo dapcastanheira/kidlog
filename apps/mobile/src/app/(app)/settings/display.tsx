@@ -17,6 +17,7 @@ import {
   type DashboardDevice,
   type DashboardMode,
 } from '@/features/dashboard/api';
+import { HEARTBEAT_MS } from '@/features/dashboard/useDisplayUpkeep';
 import { useFamily } from '@/features/family/hooks';
 import { formatTime } from '@/lib/dates';
 import { qk, queryClient } from '@/lib/query';
@@ -107,7 +108,7 @@ function DeviceCard({ device, familyId, tz }: { device: DashboardDevice; familyI
   const revoke = useMutation({ mutationFn: () => revokeDevice(device.id), onSuccess: invalidate });
 
   if (!config) return null;
-  const online = device.last_seen_at && Date.now() - new Date(device.last_seen_at).getTime() < 3 * 60_000;
+  const online = device.last_seen_at && Date.now() - new Date(device.last_seen_at).getTime() < 2.5 * HEARTBEAT_MS;
   const widgets = config.widgets.filter((w) => w.mode === mode).sort((a, b) => a.position - b.position);
 
   const move = (index: number, dir: -1 | 1) => {

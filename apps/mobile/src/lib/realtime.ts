@@ -40,12 +40,18 @@ const WATCHED: Record<string, (familyId: string) => readonly unknown[]> = {
 
 function refreshFamily(familyId: string) {
   queryClient.invalidateQueries({ queryKey: qk.family(familyId) });
+  // Notice when this person or display was removed from the family.
+  queryClient.invalidateQueries({ queryKey: ['memberships'] });
   useConnection.getState().set({ lastSyncedAt: Date.now() });
 }
 
 /** A connection has to last this long before retries start fast again. */
 const STABLE_MS = 60_000;
 const MAX_RETRY_MS = 60_000;
+/** Live sync stops after the app has been out of view for this long. */
+const HIDDEN_MS = 5 * 60_000;
+/** Coming back to the app this soon after a sync doesn't refetch again. */
+const FRESH_MS = 30_000;
 /** Makes every channel name unique, see subscribe(). */
 let channelSeq = 0;
 
@@ -55,6 +61,8 @@ let channelSeq = 0;
  * - Subscribes to Postgres changes for the family (RLS applies).
  * - Re-subscribes and refetches everything when the network comes back, the
  *   app returns to the foreground, or the channel errors.
+ * - Disconnects while the app is out of view, so a forgotten browser tab
+ *   costs nothing.
  */
 export function useFamilyRealtime(familyId: string | undefined) {
   useEffect(() => {
@@ -62,6 +70,8 @@ export function useFamilyRealtime(familyId: string | undefined) {
     let channel: RealtimeChannel | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let stableTimer: ReturnType<typeof setTimeout> | null = null;
+    let hiddenTimer: ReturnType<typeof setTimeout> | null = null;
+    let paused = false;
     let attempt = 0;
     let disposed = false;
     const setConn = useConnection.getState().set;
@@ -74,7 +84,7 @@ export function useFamilyRealtime(familyId: string | undefined) {
     };
 
     const subscribe = () => {
-      if (disposed) return;
+      if (disposed || paused) return;
       clearTimers();
       const previous = channel;
       setConn({ realtime: 'connecting' });
@@ -126,6 +136,15 @@ export function useFamilyRealtime(familyId: string | undefined) {
 
     subscribe();
 
+    const pause = () => {
+      paused = true;
+      clearTimers();
+      const current = channel;
+      channel = null;
+      if (current) supabase.removeChannel(current);
+      setConn({ realtime: 'connecting' });
+    };
+
     const netSub = NetInfo.addEventListener((state) => {
       const online = Boolean(state.isConnected) && state.isInternetReachable !== false;
       const wasOnline = useConnection.getState().online;
@@ -137,15 +156,22 @@ export function useFamilyRealtime(familyId: string | undefined) {
     });
 
     const appSub = AppState.addEventListener('change', (s) => {
+      if (hiddenTimer) clearTimeout(hiddenTimer);
+      hiddenTimer = null;
       if (s === 'active') {
-        if (useConnection.getState().realtime !== 'live') subscribe();
-        else refreshFamily(familyId);
+        paused = false;
+        const { realtime, lastSyncedAt } = useConnection.getState();
+        if (realtime !== 'live') subscribe();
+        else if (!lastSyncedAt || Date.now() - lastSyncedAt > FRESH_MS) refreshFamily(familyId);
+      } else if (s === 'background') {
+        hiddenTimer = setTimeout(pause, HIDDEN_MS);
       }
     });
 
     return () => {
       disposed = true;
       clearTimers();
+      if (hiddenTimer) clearTimeout(hiddenTimer);
       netSub();
       appSub.remove();
       if (channel) supabase.removeChannel(channel);
