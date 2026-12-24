@@ -3,6 +3,7 @@
 // guards against lives in how the client reports channels we removed ourselves.
 import { createClient } from '@supabase/supabase-js';
 import { act, renderHook } from '@testing-library/react-native';
+import { AppState } from 'react-native';
 import { queryClient } from './query';
 import { useConnection, useFamilyRealtime } from './realtime';
 
@@ -110,6 +111,33 @@ describe('useFamilyRealtime', () => {
     await wait(10 * 60_000);
     expect(mockServer.joins).toBe(joins);
     expect(refetches.mock.calls.length).toBe(length);
+    await hook.unmount();
+  });
+
+  it('disconnects while out of view and catches up on return', async () => {
+    const hook = await renderHook(() => useFamilyRealtime('fam'));
+    // jest-expo already mocks AppState; this is the listener the hook added.
+    const change = jest.mocked(AppState.addEventListener).mock.lastCall?.[1] as (state: string) => void;
+    await wait(5_000);
+
+    // A quick look elsewhere keeps the connection.
+    change('background');
+    await wait(60_000);
+    change('active');
+    await wait(10 * 60_000);
+    expect(mockServer.joins).toBe(1);
+
+    change('background');
+    await wait(60 * 60_000);
+    expect(mockServer.joined.size).toBe(0);
+    expect(mockServer.joins).toBe(1);
+
+    refetches.mockClear();
+    change('active');
+    await wait(5_000);
+    expect(useConnection.getState().realtime).toBe('live');
+    expect(mockServer.joins).toBe(2);
+    expect(refetches).toHaveBeenCalled();
     await hook.unmount();
   });
 

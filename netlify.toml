@@ -1,8 +1,9 @@
 # Netlify builds the Expo web app from this monorepo.
 # Set EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY and
 # EXPO_PUBLIC_WEB_URL in the site's environment variables.
+# version.json lets open family displays notice a new version and reload.
 [build]
-  command = "pnpm --filter mobile exec expo export -p web --output-dir dist"
+  command = "EXPO_PUBLIC_BUILD_ID=$DEPLOY_ID pnpm --filter mobile exec expo export -p web --output-dir dist && echo \"{\\\"build\\\":\\\"$DEPLOY_ID\\\"}\" > apps/mobile/dist/version.json"
   publish = "apps/mobile/dist"
 
 [build.environment]
@@ -26,6 +27,11 @@
   for = "/_expo/static/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/version.json"
+  [headers.values]
+    Cache-Control = "no-store"
 
 # Browsers must always see the newest service worker.
 [[headers]]
