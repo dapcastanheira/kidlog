@@ -33,7 +33,9 @@ Events store an RRULE plus an IANA time zone. `packages/shared/src/recurrence.ts
 ```
  events / task_assignments ──trigger──► notifications (queue + inbox)
                                               ▲            │
- pg_cron (every minute) ─► dispatch-notifications Edge Function
+ pg_cron (every minute) ─► dispatch_tick(): anything due? (every 15 min: always)
+                              ▼
+                           dispatch-notifications Edge Function
                              1. dispatch_candidates() → planReminders() → insert (dedupe_key)
                              2. claim_due_notifications() → Expo push API / web push
                              3. complete_notifications() (sent / retry / quiet-hours defer, drop dead tokens)
